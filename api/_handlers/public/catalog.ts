@@ -6,6 +6,7 @@ import { loadRuntimeSettings } from '../../_lib/auth';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (applyStrictCors(req, res, ['GET', 'OPTIONS'])) return;
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
   if (req.method !== 'GET') {
     res.status(405).json({ code: 'METHOD_NOT_ALLOWED', error: 'Use GET.' });
     return;
@@ -19,7 +20,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     const settings = await loadRuntimeSettings();
 
     // Explicit non-PII column allowlist — NEVER select('*'), NEVER include kyc_ref
-    const [venuesRes, companionsRes, reviewsRes, availRes, blockedRes] = await Promise.all([
+    const [venuesRes, companionsRes, reviewsRes, availRes, blockedRes, systemSettingsRes] =
+      await Promise.all([
       supabase
         .from('approved_venues')
         .select('id, name, locality, address, category, active')
@@ -43,14 +45,65 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       supabase
         .from('companion_blocked_dates')
         .select('companion_id, blocked_date'),
-    ]);
+      supabase
+        .from('system_settings')
+        .select('key, value')
+        .limit(1)
+        .maybeSingle(),
+      ]);
 
-    const cityFilterActive = settings.activeCities.length > 0;
+    const systemSettings = (systemSettingsRes.data || {}) as Record<string, unknown>;
+    const enabledCitiesValue = systemSettings.enabled_cities;
+    const approvedCategoriesValue = systemSettings.approved_categories;
+    const systemSettingValue =
+      systemSettings.value && typeof systemSettings.value === 'object'
+        ? (systemSettings.value as Record<string, unknown>)
+        : {};
+    const keyValueItems = Array.isArray(systemSettingValue.items)
+      ? systemSettingValue.items
+      : [];
+    const keyValueNames = keyValueItems
+      .map((item) =>
+        typeof item === 'string'
+          ? item
+          : (item as { name?: unknown; active?: unknown })?.active === true
+            ? (item as { name?: unknown }).name
+            : undefined
+      )
+      .filter((item): item is string => typeof item === 'string');
+    const keyValueCities =
+      systemSettings.key === 'marketplace_cities' ? keyValueNames : [];
+    const keyValueCategories =
+      systemSettings.key === 'marketplace_categories' ? keyValueNames : [];
+    const enabledCities = Array.isArray(enabledCitiesValue)
+      ? enabledCitiesValue
+          .map((item) => typeof item === 'string' ? item : (item as { name?: unknown })?.name)
+          .filter((item): item is string => typeof item === 'string')
+      : [];
+    const approvedCategories = Array.isArray(approvedCategoriesValue)
+      ? approvedCategoriesValue
+          .map((item) => typeof item === 'string' ? item : (item as { name?: unknown })?.name)
+          .filter((item): item is string => typeof item === 'string')
+      : [];
+    const cities =
+      enabledCities.length > 0
+        ? enabledCities
+        : keyValueCities.length > 0
+          ? keyValueCities
+          : settings.activeCities;
+    const categories =
+      approvedCategories.length > 0
+        ? approvedCategories
+        : keyValueCategories.length > 0
+          ? keyValueCategories
+          : settings.activeCategories;
+
+    const cityFilterActive = cities.length > 0;
     const venues = (venuesRes.data || []).filter((v) =>
-      cityFilterActive ? settings.activeCities.includes(String(v.locality)) : true
+      cityFilterActive ? cities.includes(String(v.locality)) : true
     );
     const companions = (companionsRes.data || []).filter((c) =>
-      cityFilterActive ? settings.activeCities.includes(String(c.locality)) : true
+      cityFilterActive ? cities.includes(String(c.locality)) : true
     );
 
     res.status(200).json({
@@ -59,6 +112,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       reviews: reviewsRes.data || [],
       availability: availRes.data || [],
       blockedDates: blockedRes.data || [],
+      blockedCompanionIds: Array.from(
+        new Set(
+          (blockedRes.data || [])
+            .map((row) => row.companion_id)
+            .filter((id): id is string => typeof id === 'string')
+        )
+      ),
+      cities,
+      categories,
       activeCities: settings.activeCities,
       activeCategories: settings.activeCategories,
       pricing: {
@@ -68,9 +130,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       },
       flags: {
         bookingsEnabled: settings.globalConfig.bookingsEnabled,
-        maintenanceMode: settings.platformFlags.maintenanceMode,
+        maintenanceMode:
+          typeof systemSettings.maintenance_mode === 'boolean'
+            ? systemSettings.maintenance_mode
+            : settings.platformFlags.maintenanceMode,
         rollbackFrozen: settings.platformFlags.rollbackFrozen,
         rankingEnabled: settings.rankingEnabled,
+        emergencyBookingFreeze:
+          typeof systemSettings.emergency_booking_freeze === 'boolean'
+            ? systemSettings.emergency_booking_freeze
+            : settings.platformFlags.rollbackFrozen,
       },
     });
   } catch {

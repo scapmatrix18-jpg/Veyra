@@ -257,6 +257,7 @@ interface PlatformContextValue {
   activeCategoryNames: string[];
   activeVenues: ApprovedVenue[];
   publicCatalogCompanions: Companion[];
+  refreshPublicCatalog: () => Promise<void>;
 
   // Auth sessions (isolated per environment)
   authHydrating: boolean;
@@ -734,90 +735,116 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   // Hydrate public catalog from /api/public/catalog when in live mode
-  useEffect(() => {
+  const refreshPublicCatalog = useCallback(async (): Promise<void> => {
     if (apiMode !== 'live') return;
-    void (async () => {
-      const res = await apiRequest<{
-        venues?: Array<Partial<ApprovedVenue> & { id: string }>;
-        companions?: Array<Partial<Companion> & { id: string }>;
-        reviews?: Review[];
-        availability?: AvailabilitySlot[];
-        blockedDates?: BlockedDateRecord[];
-        activeCities?: string[];
-        activeCategories?: string[];
-        pricing?: {
-          defaultTravelFeeINR: number;
-          customerPlatformFeePct: number;
-          gstPct: number;
-        };
-        flags?: {
-          bookingsEnabled: boolean;
-          maintenanceMode: boolean;
-          rollbackFrozen: boolean;
-          rankingEnabled: boolean;
-        };
-      }>('/api/public/catalog');
+    const res = await apiRequest<{
+      venues?: Array<Partial<ApprovedVenue> & { id: string }>;
+      companions?: Array<Partial<Companion> & { id: string }>;
+      reviews?: Review[];
+      availability?: AvailabilitySlot[];
+      blockedDates?: BlockedDateRecord[];
+      cities?: Array<string | (Partial<CityConfig> & { name: string })>;
+      categories?: Array<string | (Partial<CategoryConfig> & { name: string })>;
+      activeCities?: string[];
+      activeCategories?: string[];
+      pricing?: {
+        defaultTravelFeeINR: number;
+        customerPlatformFeePct: number;
+        gstPct: number;
+      };
+      flags?: {
+        bookingsEnabled: boolean;
+        maintenanceMode: boolean;
+        rollbackFrozen: boolean;
+        rankingEnabled: boolean;
+      };
+    }>('/api/public/catalog');
 
-      if (res.ok) {
-        if (Array.isArray(res.data.venues)) {
-          setVenues(res.data.venues.map((v, idx) => normalizeVenue(v, idx)));
-        }
-        if (Array.isArray(res.data.companions)) {
-          const publicNormalized = res.data.companions.map((c, idx) =>
-            normalizeCompanion(c, idx, { app_metadata_role: 'PARTNER' })
-          );
-          setCompanions((prev) => {
-            // Preserve any hydrated PENDING/own companion profile alongside public catalog
-            const publicIds = new Set(publicNormalized.map((c) => c.id));
-            const extraOwn = prev.filter((c) => !publicIds.has(c.id));
-            return [...extraOwn, ...publicNormalized];
-          });
-        }
-        if (Array.isArray(res.data.reviews)) setReviews(res.data.reviews);
-        if (Array.isArray(res.data.availability)) setAvailability(res.data.availability);
-        if (Array.isArray(res.data.blockedDates)) setBlockedDates(res.data.blockedDates);
-        if (Array.isArray(res.data.activeCities) && res.data.activeCities.length > 0) {
-          setCities(
-            res.data.activeCities.map((name, idx) => ({
-              id: `city-live-${idx + 1}`,
-              name,
-              region: 'Delhi NCR',
-              active: true,
-            }))
-          );
-        }
-        if (Array.isArray(res.data.activeCategories) && res.data.activeCategories.length > 0) {
-          setCategories(
-            res.data.activeCategories.map((name, idx) => ({
-              id: `cat-live-${idx + 1}`,
-              name,
-              active: true,
-            }))
-          );
-        }
-        if (res.data.pricing) {
-          setGlobalConfig((prev) => ({
-            ...prev,
-            defaultTravelFeeINR: res.data.pricing!.defaultTravelFeeINR,
-            customerPlatformFeePct: res.data.pricing!.customerPlatformFeePct,
-            gstPct: res.data.pricing!.gstPct,
-          }));
-        }
-        if (res.data.flags) {
-          setGlobalConfig((prev) => ({
-            ...prev,
-            bookingsEnabled: res.data.flags!.bookingsEnabled,
-          }));
-          setPlatformFlags((prev) => ({
-            ...prev,
-            maintenanceMode: res.data.flags!.maintenanceMode,
-            rollbackFrozen: res.data.flags!.rollbackFrozen,
-            rankingVisibleInProduction: res.data.flags!.rankingEnabled,
-          }));
-        }
-      }
-    })();
+    if (!res.ok) return;
+
+    if (Array.isArray(res.data.venues)) {
+      setVenues(res.data.venues.map((v, idx) => normalizeVenue(v, idx)));
+    }
+    if (Array.isArray(res.data.companions)) {
+      const publicNormalized = res.data.companions.map((c, idx) =>
+        normalizeCompanion(c, idx, { app_metadata_role: 'PARTNER' })
+      );
+      setCompanions((prev) => {
+        const publicIds = new Set(publicNormalized.map((c) => c.id));
+        const extraOwn = prev.filter((c) => !publicIds.has(c.id));
+        return [...extraOwn, ...publicNormalized];
+      });
+    }
+    if (Array.isArray(res.data.reviews)) setReviews(res.data.reviews);
+    if (Array.isArray(res.data.availability)) setAvailability(res.data.availability);
+    if (Array.isArray(res.data.blockedDates)) setBlockedDates(res.data.blockedDates);
+    if (Array.isArray(res.data.cities) && res.data.cities.length > 0) {
+      setCities(
+        res.data.cities.map((city, idx) => ({
+          id: typeof city === 'string' ? `city-live-${idx + 1}` : city.id || `city-live-${idx + 1}`,
+          name: typeof city === 'string' ? city : city.name,
+          region: typeof city === 'string' ? 'Delhi NCR' : city.region || 'Delhi NCR',
+          active: typeof city === 'string' ? true : city.active !== false,
+        }))
+      );
+    } else if (Array.isArray(res.data.activeCities) && res.data.activeCities.length > 0) {
+      setCities(
+        res.data.activeCities.map((name, idx) => ({
+          id: `city-live-${idx + 1}`,
+          name,
+          region: 'Delhi NCR',
+          active: true,
+        }))
+      );
+    }
+    if (Array.isArray(res.data.categories) && res.data.categories.length > 0) {
+      setCategories(
+        res.data.categories.map((category, idx) => ({
+          id:
+            typeof category === 'string'
+              ? `cat-live-${idx + 1}`
+              : category.id || `cat-live-${idx + 1}`,
+          name: typeof category === 'string' ? category : category.name,
+          active: typeof category === 'string' ? true : category.active !== false,
+        }))
+      );
+    } else if (
+      Array.isArray(res.data.activeCategories) &&
+      res.data.activeCategories.length > 0
+    ) {
+      setCategories(
+        res.data.activeCategories.map((name, idx) => ({
+          id: `cat-live-${idx + 1}`,
+          name,
+          active: true,
+        }))
+      );
+    }
+    if (res.data.pricing) {
+      setGlobalConfig((prev) => ({
+        ...prev,
+        defaultTravelFeeINR: res.data.pricing!.defaultTravelFeeINR,
+        customerPlatformFeePct: res.data.pricing!.customerPlatformFeePct,
+        gstPct: res.data.pricing!.gstPct,
+      }));
+    }
+    if (res.data.flags) {
+      setGlobalConfig((prev) => ({
+        ...prev,
+        bookingsEnabled: res.data.flags!.bookingsEnabled,
+      }));
+      setPlatformFlags((prev) => ({
+        ...prev,
+        maintenanceMode: res.data.flags!.maintenanceMode,
+        rollbackFrozen: res.data.flags!.rollbackFrozen,
+        rankingVisibleInProduction: res.data.flags!.rankingEnabled,
+      }));
+    }
   }, [apiMode]);
+
+  useEffect(() => {
+    if (apiMode === 'live') void refreshPublicCatalog();
+  }, [apiMode, refreshPublicCatalog]);
 
   // Persist Supabase Auth session across page refreshes in live mode
   useEffect(() => {
@@ -2992,6 +3019,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         activeCategoryNames,
         activeVenues,
         publicCatalogCompanions,
+        refreshPublicCatalog,
         authHydrating,
         customerSession,
         partnerSessionUserId,
