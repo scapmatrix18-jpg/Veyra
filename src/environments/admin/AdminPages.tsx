@@ -673,6 +673,11 @@ export const AdminConfigPage: React.FC = () => {
   const [targetRoleUuid, setTargetRoleUuid] = useState<string>('00000000-0000-4000-8000-00000000a001');
   const [targetSubRole, setTargetSubRole] = useState<AdminSubRole>(adminSubRole);
 
+  useEffect(() => {
+    setTravelFee(String(globalConfig.defaultTravelFeeINR));
+    setCommPct(String(globalConfig.platformCommissionPct));
+  }, [globalConfig.defaultTravelFeeINR, globalConfig.platformCommissionPct]);
+
   return (
     <section className="max-w-xl mx-auto space-y-5">
       <div className="rounded-[28px] verya-glass p-5 sm:p-6 space-y-4">

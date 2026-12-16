@@ -1,4 +1,13 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import type { Session } from '@supabase/supabase-js';
 import {
   SEED_AUDIT_LOGS,
   SEED_AVAILABILITY,
@@ -59,6 +68,158 @@ import type {
   VerificationDoc,
 } from '../types/domain';
 
+interface RazorpaySuccessResponse {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayFailureResponse {
+  error?: {
+    code?: string;
+    description?: string;
+    reason?: string;
+  };
+}
+
+interface RazorpayCheckoutInstance {
+  open: () => void;
+  on: (
+    event: 'payment.failed',
+    callback: (response: RazorpayFailureResponse) => void
+  ) => void;
+}
+
+interface RazorpayCheckoutOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  order_id: string;
+  name: string;
+  description?: string;
+  prefill?: {
+    name?: string;
+    email?: string;
+    contact?: string;
+  };
+  theme?: {
+    color?: string;
+  };
+  handler: (response: RazorpaySuccessResponse) => void;
+  modal?: {
+    ondismiss?: () => void;
+  };
+}
+
+type RazorpayConstructor = new (
+  options: RazorpayCheckoutOptions
+) => RazorpayCheckoutInstance;
+
+const PORTRAIT_HUES: readonly Companion['portrait_hue'][] = [
+  'rose',
+  'violet',
+  'amber',
+  'crimson',
+];
+
+function normalizeCompanion(
+  raw: Partial<Companion> & { id: string },
+  idx: number,
+  overrides?: Partial<Companion>
+): Companion {
+  const name = raw.name || 'Partner';
+  const derivedInitials =
+    name
+      .trim()
+      .split(/\s+/)
+      .map((w) => w[0]?.toUpperCase() || '')
+      .join('')
+      .slice(0, 2) || 'VP';
+
+  return {
+    id: raw.id,
+    auth_user_id: raw.auth_user_id ?? null,
+    app_metadata_role:
+      raw.app_metadata_role ?? (raw.status === 'APPROVED' ? 'PARTNER' : 'CUSTOMER'),
+    slug: raw.slug || raw.id,
+    name,
+    age_group: raw.age_group || '25',
+    gender: raw.gender || 'Other',
+    locality: raw.locality || 'Gurugram',
+    secondary_areas: Array.isArray(raw.secondary_areas) ? raw.secondary_areas : [],
+    tier: raw.tier || 'Comfort',
+    hourly_rate_paise: Number(raw.hourly_rate_paise || 0),
+    languages:
+      Array.isArray(raw.languages) && raw.languages.length > 0
+        ? raw.languages
+        : ['English', 'Hindi'],
+    activities: Array.isArray(raw.activities) ? raw.activities : [],
+    bio: raw.bio || '',
+    boundaries: raw.boundaries || '',
+    kyc_ref: raw.kyc_ref,
+    id_verified: Boolean(raw.id_verified),
+    interview_passed: Boolean(raw.interview_passed),
+    is_bookable: Boolean(raw.is_bookable),
+    status: raw.status || 'PENDING',
+    avatar_initials: raw.avatar_initials || derivedInitials,
+    avatar_bg: raw.avatar_bg || '#14101B',
+    portrait_hue: raw.portrait_hue || PORTRAIT_HUES[idx % PORTRAIT_HUES.length],
+    rating_avg: Number(raw.rating_avg ?? 0),
+    reviews_count: Number(raw.reviews_count ?? 0),
+    completed_count: Number(raw.completed_count ?? 0),
+    radar_x_pct: Number(raw.radar_x_pct ?? 24 + (idx % 4) * 18),
+    radar_y_pct: Number(raw.radar_y_pct ?? 26 + (idx % 3) * 18),
+    ...overrides,
+  };
+}
+
+function normalizeVenue(
+  raw: Partial<ApprovedVenue> & { id: string },
+  idx: number
+): ApprovedVenue {
+  return {
+    id: raw.id,
+    name: raw.name || 'Approved Public Venue',
+    locality: raw.locality || 'Gurugram',
+    address: raw.address || '',
+    category: raw.category || 'Commercial Plaza',
+    active: raw.active !== false,
+    svg_x: Number(raw.svg_x ?? 96 + (idx % 4) * 68),
+    svg_y: Number(raw.svg_y ?? 84 + (idx % 3) * 52),
+  };
+}
+
+function normalizeCustomer(
+  raw: Partial<CustomerProfile> & { auth_user_id: string }
+): CustomerProfile {
+  return {
+    auth_user_id: raw.auth_user_id,
+    full_name: raw.full_name || (raw.email ? raw.email.split('@')[0] : 'Customer'),
+    email: raw.email || '',
+    phone: raw.phone || '',
+    age_verified: Boolean(raw.age_verified),
+    status: raw.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
+    notification_prefs: raw.notification_prefs || {
+      booking_updates: true,
+      chat_alerts: true,
+      safety_alerts: true,
+      promotions: false,
+    },
+  };
+}
+
+function parseAdminSubRole(value: unknown): AdminSubRole | null {
+  if (
+    value === 'SUPER_ADMIN' ||
+    value === 'VERIFICATION_OFFICER' ||
+    value === 'SAFETY_OFFICER' ||
+    value === 'FINANCE_MANAGER'
+  ) {
+    return value;
+  }
+  return null;
+}
+
 interface PlatformContextValue {
   apiMode: 'live' | 'demo';
   ambientMotion: boolean;
@@ -98,6 +259,7 @@ interface PlatformContextValue {
   publicCatalogCompanions: Companion[];
 
   // Auth sessions (isolated per environment)
+  authHydrating: boolean;
   customerSession: CustomerProfile | null;
   partnerSessionUserId: string | null;
   adminAuthenticated: boolean;
@@ -128,6 +290,7 @@ interface PlatformContextValue {
   customerCheckIn: (bookingId: string) => Promise<boolean>;
   cancelCustomerBooking: (bookingId: string) => Promise<boolean>;
   submitVerifiedReview: (bookingId: string, rating: number, text: string) => Promise<boolean>;
+  fetchChatMessages: (bookingId: string) => Promise<void>;
   sendChatMessage: (
     bookingId: string,
     senderRole: 'CUSTOMER' | 'PARTNER',
@@ -149,6 +312,8 @@ interface PlatformContextValue {
     tier: CompanionTier;
     hourlyRateINR: number;
     bio: string;
+    email?: string;
+    password?: string;
   }) => Promise<boolean>;
   savePartnerRate: (hourlyRateINR: number) => Promise<boolean>;
   savePartnerProfile: (bio: string, boundaries: string) => Promise<boolean>;
@@ -209,24 +374,46 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const [globalConfig, setGlobalConfig] = useState<GlobalConfig>(SEED_GLOBAL_CONFIG);
   const [platformFlags, setPlatformFlags] = useState<PlatformFlags>(SEED_PLATFORM_FLAGS);
-  const [rankingConfig, setRankingConfig] = useState<RankingConfig>(SEED_RANKING_CONFIG);
-  const [cities, setCities] = useState<CityConfig[]>(SEED_CITIES);
-  const [categories, setCategories] = useState<CategoryConfig[]>(SEED_CATEGORIES);
+  const [rankingConfig] = useState<RankingConfig>(SEED_RANKING_CONFIG);
+  const [cities, setCities] = useState<CityConfig[]>(apiMode === 'demo' ? SEED_CITIES : []);
+  const [categories, setCategories] = useState<CategoryConfig[]>(
+    apiMode === 'demo' ? SEED_CATEGORIES : []
+  );
   const [guardrails] = useState<Record<CompanionTier, TierGuardrail>>(SEED_GUARDRAILS);
-  const [venues, setVenues] = useState<ApprovedVenue[]>(SEED_VENUES);
-  const [companions, setCompanions] = useState<Companion[]>(SEED_COMPANIONS);
-  const [availability, setAvailability] = useState<AvailabilitySlot[]>(SEED_AVAILABILITY);
-  const [blockedDates, setBlockedDates] = useState<BlockedDateRecord[]>(SEED_BLOCKED_DATES);
-  const [customers, setCustomers] = useState<CustomerProfile[]>(SEED_CUSTOMERS);
-  const [bookings, setBookings] = useState<Booking[]>(SEED_BOOKINGS);
-  const [bookingEvents, setBookingEvents] = useState<BookingEvent[]>(SEED_BOOKING_EVENTS);
-  const [payouts, setPayouts] = useState<Payout[]>(SEED_PAYOUTS);
-  const [reviews, setReviews] = useState<Review[]>(SEED_REVIEWS);
-  const [incidents, setIncidents] = useState<SafetyIncident[]>(SEED_INCIDENTS);
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(SEED_AUDIT_LOGS);
-  const [verificationDocs, setVerificationDocs] = useState<VerificationDoc[]>(SEED_VERIFICATION_DOCS);
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(SEED_CHAT);
-  const [userBlocks, setUserBlocks] = useState<UserBlock[]>(SEED_BLOCKS);
+  const [venues, setVenues] = useState<ApprovedVenue[]>(apiMode === 'demo' ? SEED_VENUES : []);
+  const [companions, setCompanions] = useState<Companion[]>(
+    apiMode === 'demo' ? SEED_COMPANIONS : []
+  );
+  const [availability, setAvailability] = useState<AvailabilitySlot[]>(
+    apiMode === 'demo' ? SEED_AVAILABILITY : []
+  );
+  const [blockedDates, setBlockedDates] = useState<BlockedDateRecord[]>(
+    apiMode === 'demo' ? SEED_BLOCKED_DATES : []
+  );
+  const [customers, setCustomers] = useState<CustomerProfile[]>(
+    apiMode === 'demo' ? SEED_CUSTOMERS : []
+  );
+  const [bookings, setBookings] = useState<Booking[]>(apiMode === 'demo' ? SEED_BOOKINGS : []);
+  const [bookingEvents] = useState<BookingEvent[]>(
+    apiMode === 'demo' ? SEED_BOOKING_EVENTS : []
+  );
+  const [payouts, setPayouts] = useState<Payout[]>(apiMode === 'demo' ? SEED_PAYOUTS : []);
+  const [reviews, setReviews] = useState<Review[]>(apiMode === 'demo' ? SEED_REVIEWS : []);
+  const [incidents, setIncidents] = useState<SafetyIncident[]>(
+    apiMode === 'demo' ? SEED_INCIDENTS : []
+  );
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(
+    apiMode === 'demo' ? SEED_AUDIT_LOGS : []
+  );
+  const [verificationDocs, setVerificationDocs] = useState<VerificationDoc[]>(
+    apiMode === 'demo' ? SEED_VERIFICATION_DOCS : []
+  );
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(
+    apiMode === 'demo' ? SEED_CHAT : []
+  );
+  const [userBlocks, setUserBlocks] = useState<UserBlock[]>(
+    apiMode === 'demo' ? SEED_BLOCKS : []
+  );
 
   const [customerSessionRaw, setCustomerSessionRaw] = useState<CustomerProfile | null>(
     apiMode === 'demo' ? SEED_CUSTOMERS[0] : null
@@ -236,10 +423,38 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
   const [adminAuthenticated, setAdminAuthenticated] = useState<boolean>(apiMode === 'demo');
   const [adminSubRole, setAdminSubRole] = useState<AdminSubRole>('SUPER_ADMIN');
+  const [authHydrating, setAuthHydrating] = useState<boolean>(
+    apiMode === 'live' && Boolean(getBrowserSupabase())
+  );
 
-  const notify = (type: ToastNotice['type'], code: string, message: string): void => {
-    setToast({ type, code, message });
-  };
+  // Deduplication & signup race guards for live Supabase Auth hydration
+  const hydrationLockRef = useRef<{ token: string; promise: Promise<void> } | null>(null);
+  const lastPartnerLookupRef = useRef<{ token: string; hasProfile: boolean } | null>(null);
+  const partnerSignupInFlightRef = useRef<boolean>(false);
+
+  const runDeduplicatedHydration = useCallback(
+    async (token: string | null, runner: () => Promise<void>): Promise<void> => {
+      if (!token) {
+        await runner();
+        return;
+      }
+      if (hydrationLockRef.current?.token === token) {
+        await hydrationLockRef.current.promise;
+        return;
+      }
+      const promise = runner();
+      hydrationLockRef.current = { token, promise };
+      await promise;
+    },
+    []
+  );
+
+  const notify = useCallback(
+    (type: ToastNotice['type'], code: string, message: string): void => {
+      setToast({ type, code, message });
+    },
+    []
+  );
 
   useEffect(() => {
     if (!toast) return;
@@ -247,13 +462,284 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return () => window.clearTimeout(id);
   }, [toast]);
 
+  // Live Hydration Helpers
+  const hydrateCustomerLive = useCallback(
+    async (userId: string, overrideToken?: string | null): Promise<void> => {
+      if (apiMode !== 'live') return;
+      const [bkRes, blkRes] = await Promise.all([
+        apiRequest<{ bookings?: Booking[] }>('/api/customer/bookings', {
+          requireAuth: true,
+          overrideToken,
+        }),
+        apiRequest<{
+          blocks?: Array<{
+            id: string;
+            blocked_companion_id: string;
+            reason?: string | null;
+            is_active?: boolean;
+          }>;
+        }>('/api/customer/blocks', {
+          requireAuth: true,
+          overrideToken,
+        }),
+      ]);
+
+      if (bkRes.ok && Array.isArray(bkRes.data.bookings)) {
+        setBookings(bkRes.data.bookings);
+      } else {
+        setBookings([]);
+      }
+
+      if (blkRes.ok && Array.isArray(blkRes.data.blocks)) {
+        setUserBlocks(
+          blkRes.data.blocks.map((b) => ({
+            id: b.id,
+            blocker_user_id: userId,
+            blocked_companion_id: b.blocked_companion_id,
+            reason: b.reason ?? null,
+            is_active: b.is_active !== false,
+          }))
+        );
+      } else {
+        setUserBlocks([]);
+      }
+    },
+    [apiMode]
+  );
+
+  const hydratePartnerLive = useCallback(
+    async (userId: string, overrideToken?: string | null): Promise<boolean> => {
+      if (apiMode !== 'live') return false;
+
+      const meRes = await apiRequest<{
+        profile?: Partial<Companion> & { id: string };
+        appMetadataRole?: 'CUSTOMER' | 'PARTNER' | 'ADMIN';
+      }>('/api/partner/me', {
+        requireAuth: true,
+        overrideToken,
+      });
+
+      if (!meRes.ok || !meRes.data.profile) {
+        return false;
+      }
+
+      const effectiveRole: 'CUSTOMER' | 'PARTNER' =
+        meRes.data.appMetadataRole === 'PARTNER' ? 'PARTNER' : 'CUSTOMER';
+
+      const partnerProfile = normalizeCompanion(meRes.data.profile, 0, {
+        auth_user_id: userId,
+        app_metadata_role: effectiveRole,
+      });
+
+      setCompanions((prev) => {
+        const rest = prev.filter(
+          (c) => c.id !== partnerProfile.id && c.auth_user_id !== userId
+        );
+        return [partnerProfile, ...rest];
+      });
+
+      // Unapproved PENDING partners (app_metadata.role === 'CUSTOMER') only need
+      // their profile hydrated to render PartnerUnderReviewGate + upload KYC docs.
+      if (effectiveRole !== 'PARTNER') {
+        return true;
+      }
+
+      const [bkRes, availRes] = await Promise.all([
+        apiRequest<{
+          bookings?: Booking[];
+          payouts?: Array<Partial<Payout> & { id: string; booking_id: string }>;
+        }>('/api/partner/bookings', {
+          requireAuth: true,
+          overrideToken,
+        }),
+        apiRequest<{
+          slots?: Array<Partial<AvailabilitySlot> & { id: string }>;
+          blockedDates?: Array<Partial<BlockedDateRecord> & { id: string }>;
+        }>('/api/partner/availability', {
+          requireAuth: true,
+          overrideToken,
+        }),
+      ]);
+
+      const partnerBookings =
+        bkRes.ok && Array.isArray(bkRes.data.bookings) ? bkRes.data.bookings : [];
+      setBookings(partnerBookings);
+
+      const bookingCompMap = new Map<string, string>();
+      for (const bk of partnerBookings) {
+        bookingCompMap.set(bk.id, bk.companion_id);
+      }
+      const fallbackCompId = partnerProfile.id;
+
+      if (bkRes.ok && Array.isArray(bkRes.data.payouts)) {
+        setPayouts(
+          bkRes.data.payouts.map((p) => ({
+            id: p.id,
+            booking_id: p.booking_id,
+            companion_id: p.companion_id || bookingCompMap.get(p.booking_id) || fallbackCompId,
+            companion_name: p.companion_name || partnerProfile.name,
+            gross_base_paise: Number(p.gross_base_paise || 0),
+            platform_commission_paise: Number(p.platform_commission_paise || 0),
+            travel_allowance_paise: Number(p.travel_allowance_paise || 0),
+            net_payable_paise: Number(p.net_payable_paise || 0),
+            status: p.status === 'SETTLED' ? 'SETTLED' : 'PENDING_RECONCILIATION',
+            created_at: p.created_at || '',
+          }))
+        );
+      } else {
+        setPayouts([]);
+      }
+
+      if (availRes.ok && Array.isArray(availRes.data.slots)) {
+        setAvailability(
+          availRes.data.slots.map((s) => ({
+            id: s.id,
+            companion_id: s.companion_id || fallbackCompId,
+            day_of_week: Number(s.day_of_week ?? 0),
+            start_time: String(s.start_time || '10:00').slice(0, 5),
+            end_time: String(s.end_time || '18:00').slice(0, 5),
+            is_active: s.is_active !== false,
+          }))
+        );
+      } else {
+        setAvailability([]);
+      }
+
+      if (availRes.ok && Array.isArray(availRes.data.blockedDates)) {
+        setBlockedDates(
+          availRes.data.blockedDates.map((d) => ({
+            id: d.id,
+            companion_id: d.companion_id || fallbackCompId,
+            blocked_date: d.blocked_date || '',
+            reason: d.reason ?? null,
+          }))
+        );
+      } else {
+        setBlockedDates([]);
+      }
+
+      return true;
+    },
+    [apiMode]
+  );
+
+  const hydrateAdminLive = useCallback(
+    async (overrideToken?: string | null): Promise<void> => {
+      if (apiMode !== 'live') return;
+      const [compRes, bkRes, custRes, dispRes, cfgRes, rolesRes] = await Promise.all([
+        apiRequest<{ companions?: Array<Partial<Companion> & { id: string }> }>(
+          '/api/admin/companions',
+          { requireAuth: true, overrideToken }
+        ),
+        apiRequest<{
+          bookings?: Booking[];
+          payouts?: Array<Partial<Payout> & { id: string; booking_id: string }>;
+        }>('/api/admin/bookings', { requireAuth: true, overrideToken }),
+        apiRequest<{
+          customers?: Array<Partial<CustomerProfile> & { auth_user_id: string }>;
+        }>('/api/admin/customers', { requireAuth: true, overrideToken }),
+        apiRequest<{ incidents?: SafetyIncident[] }>('/api/admin/disputes', {
+          requireAuth: true,
+          overrideToken,
+        }),
+        apiRequest<{
+          settings?: Array<{ key: string; value: Record<string, unknown> }>;
+          venues?: Array<Partial<ApprovedVenue> & { id: string }>;
+        }>('/api/admin/config', { requireAuth: true, overrideToken }),
+        apiRequest<{ auditLogs?: AuditLog[] }>('/api/admin/roles', {
+          requireAuth: true,
+          overrideToken,
+        }),
+      ]);
+
+      if (compRes.ok && Array.isArray(compRes.data.companions)) {
+        setCompanions(compRes.data.companions.map((c, idx) => normalizeCompanion(c, idx)));
+      }
+
+      if (bkRes.ok) {
+        const fetchedBookings = Array.isArray(bkRes.data.bookings) ? bkRes.data.bookings : [];
+        setBookings(fetchedBookings);
+
+        const bkCompMap = new Map<string, string>();
+        for (const bk of fetchedBookings) {
+          bkCompMap.set(bk.id, bk.companion_id);
+        }
+        const fetchedPayouts = Array.isArray(bkRes.data.payouts) ? bkRes.data.payouts : [];
+        setPayouts(
+          fetchedPayouts.map((p) => ({
+            id: p.id,
+            booking_id: p.booking_id,
+            companion_id: p.companion_id || bkCompMap.get(p.booking_id) || '',
+            companion_name: p.companion_name || '',
+            gross_base_paise: Number(p.gross_base_paise || 0),
+            platform_commission_paise: Number(p.platform_commission_paise || 0),
+            travel_allowance_paise: Number(p.travel_allowance_paise || 0),
+            net_payable_paise: Number(p.net_payable_paise || 0),
+            status: p.status === 'SETTLED' ? 'SETTLED' : 'PENDING_RECONCILIATION',
+            created_at: p.created_at || '',
+          }))
+        );
+      }
+
+      if (custRes.ok && Array.isArray(custRes.data.customers)) {
+        setCustomers(custRes.data.customers.map(normalizeCustomer));
+      }
+
+      if (dispRes.ok && Array.isArray(dispRes.data.incidents)) {
+        setIncidents(dispRes.data.incidents);
+      }
+
+      if (cfgRes.ok) {
+        if (Array.isArray(cfgRes.data.venues)) {
+          setVenues(cfgRes.data.venues.map((v, idx) => normalizeVenue(v, idx)));
+        }
+        if (Array.isArray(cfgRes.data.settings)) {
+          for (const row of cfgRes.data.settings) {
+            if (!row || !row.value || typeof row.value !== 'object') continue;
+            if (row.key === 'global_config') {
+              const v = row.value;
+              setGlobalConfig((prev) => ({
+                bookingsEnabled: v.bookingsEnabled !== false,
+                defaultTravelFeeINR: Number(v.defaultTravelFeeINR ?? prev.defaultTravelFeeINR),
+                customerPlatformFeePct: Number(
+                  v.customerPlatformFeePct ?? prev.customerPlatformFeePct
+                ),
+                gstPct: Number(v.gstPct ?? prev.gstPct),
+                platformCommissionPct: Number(
+                  v.platformCommissionPct ?? prev.platformCommissionPct
+                ),
+              }));
+            } else if (row.key === 'platform_flags') {
+              const v = row.value;
+              setPlatformFlags({
+                maintenanceMode: v.maintenanceMode === true,
+                rollbackFrozen: v.rollbackFrozen === true,
+                extensionsActive: v.extensionsActive === true,
+                rankingVisibleInProduction: v.rankingVisibleInProduction === true,
+              });
+            } else if (row.key === 'marketplace_cities' && Array.isArray(row.value.items)) {
+              setCities(row.value.items as CityConfig[]);
+            } else if (row.key === 'marketplace_categories' && Array.isArray(row.value.items)) {
+              setCategories(row.value.items as CategoryConfig[]);
+            }
+          }
+        }
+      }
+
+      if (rolesRes.ok && Array.isArray(rolesRes.data.auditLogs)) {
+        setAuditLogs(rolesRes.data.auditLogs);
+      }
+    },
+    [apiMode]
+  );
+
   // Hydrate public catalog from /api/public/catalog when in live mode
   useEffect(() => {
     if (apiMode !== 'live') return;
     void (async () => {
       const res = await apiRequest<{
-        venues?: ApprovedVenue[];
-        companions?: Companion[];
+        venues?: Array<Partial<ApprovedVenue> & { id: string }>;
+        companions?: Array<Partial<Companion> & { id: string }>;
         reviews?: Review[];
         availability?: AvailabilitySlot[];
         blockedDates?: BlockedDateRecord[];
@@ -273,34 +759,42 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }>('/api/public/catalog');
 
       if (res.ok) {
-        if (Array.isArray(res.data.venues) && res.data.venues.length > 0) {
-          setVenues(
-            res.data.venues.map((v, idx) => ({
-              ...v,
-              svg_x: v.svg_x ?? 96 + idx * 68,
-              svg_y: v.svg_y ?? 84 + (idx % 3) * 52,
-            }))
-          );
+        if (Array.isArray(res.data.venues)) {
+          setVenues(res.data.venues.map((v, idx) => normalizeVenue(v, idx)));
         }
-        if (Array.isArray(res.data.companions) && res.data.companions.length > 0) {
-          const hues: Companion['portrait_hue'][] = ['rose', 'violet', 'amber', 'crimson'];
-          setCompanions(
-            res.data.companions.map((c, idx) => ({
-              ...c,
-              auth_user_id: c.auth_user_id ?? null,
-              app_metadata_role: 'PARTNER',
-              portrait_hue: c.portrait_hue ?? hues[idx % hues.length],
-              rating_avg: c.rating_avg ?? 4.9,
-              reviews_count: c.reviews_count ?? 12,
-              completed_count: c.completed_count ?? 14,
-              radar_x_pct: c.radar_x_pct ?? 24 + idx * 18,
-              radar_y_pct: c.radar_y_pct ?? 26 + (idx % 3) * 16,
-            }))
+        if (Array.isArray(res.data.companions)) {
+          const publicNormalized = res.data.companions.map((c, idx) =>
+            normalizeCompanion(c, idx, { app_metadata_role: 'PARTNER' })
           );
+          setCompanions((prev) => {
+            // Preserve any hydrated PENDING/own companion profile alongside public catalog
+            const publicIds = new Set(publicNormalized.map((c) => c.id));
+            const extraOwn = prev.filter((c) => !publicIds.has(c.id));
+            return [...extraOwn, ...publicNormalized];
+          });
         }
         if (Array.isArray(res.data.reviews)) setReviews(res.data.reviews);
         if (Array.isArray(res.data.availability)) setAvailability(res.data.availability);
         if (Array.isArray(res.data.blockedDates)) setBlockedDates(res.data.blockedDates);
+        if (Array.isArray(res.data.activeCities) && res.data.activeCities.length > 0) {
+          setCities(
+            res.data.activeCities.map((name, idx) => ({
+              id: `city-live-${idx + 1}`,
+              name,
+              region: 'Delhi NCR',
+              active: true,
+            }))
+          );
+        }
+        if (Array.isArray(res.data.activeCategories) && res.data.activeCategories.length > 0) {
+          setCategories(
+            res.data.activeCategories.map((name, idx) => ({
+              id: `cat-live-${idx + 1}`,
+              name,
+              active: true,
+            }))
+          );
+        }
         if (res.data.pricing) {
           setGlobalConfig((prev) => ({
             ...prev,
@@ -324,6 +818,116 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     })();
   }, [apiMode]);
+
+  // Persist Supabase Auth session across page refreshes in live mode
+  useEffect(() => {
+    if (apiMode !== 'live') return;
+    const sb = getBrowserSupabase();
+    if (!sb) return;
+
+    let active = true;
+
+    const applySession = async (session: Session | null): Promise<void> => {
+      if (!active || partnerSignupInFlightRef.current) return;
+
+      if (!session?.user) {
+        hydrationLockRef.current = null;
+        lastPartnerLookupRef.current = null;
+        setCustomerSessionRaw(null);
+        setPartnerSessionUserId(null);
+        setAdminAuthenticated(false);
+        setBookings([]);
+        setPayouts([]);
+        setUserBlocks([]);
+        setChatMessages([]);
+        setCustomers([]);
+        setIncidents([]);
+        setAuditLogs([]);
+        return;
+      }
+
+      const token = session.access_token;
+      if (hydrationLockRef.current?.token === token) {
+        await hydrationLockRef.current.promise;
+        return;
+      }
+
+      const user = session.user;
+      const appMeta = (user.app_metadata || {}) as Record<string, unknown>;
+      const userMeta = (user.user_metadata || {}) as Record<string, unknown>;
+      const role = appMeta.role;
+
+      await runDeduplicatedHydration(token, async () => {
+        if (!active) return;
+
+        if (role === 'ADMIN') {
+          setCustomerSessionRaw(null);
+          setPartnerSessionUserId(null);
+          setAdminAuthenticated(true);
+          const sub = parseAdminSubRole(appMeta.admin_role);
+          if (sub) setAdminSubRole(sub);
+          await hydrateAdminLive(token);
+          return;
+        }
+
+        if (role === 'PARTNER') {
+          setCustomerSessionRaw(null);
+          setAdminAuthenticated(false);
+          setPartnerSessionUserId(user.id);
+          const hasProfile = await hydratePartnerLive(user.id, token);
+          lastPartnerLookupRef.current = { token, hasProfile };
+          return;
+        }
+
+        // Non-admin user whose app_metadata.role is still 'CUSTOMER':
+        // Check GET /api/partner/me so PENDING partner applicants keep their
+        // partnerSessionUserId and render PartnerUnderReviewGate seamlessly.
+        setAdminAuthenticated(false);
+        const hasPartnerProfile = await hydratePartnerLive(user.id, token);
+        lastPartnerLookupRef.current = { token, hasProfile: hasPartnerProfile };
+        if (hasPartnerProfile) {
+          setPartnerSessionUserId(user.id);
+        } else {
+          setPartnerSessionUserId(null);
+        }
+
+        const restoredCustomer = normalizeCustomer({
+          auth_user_id: user.id,
+          full_name: String(userMeta.full_name || user.email?.split('@')[0] || 'Customer'),
+          email: user.email || '',
+          phone: String(userMeta.phone || ''),
+          age_verified: Boolean(userMeta.age_verified),
+          status: 'ACTIVE',
+        });
+        setCustomerSessionRaw(restoredCustomer);
+        await hydrateCustomerLive(user.id, token);
+      });
+    };
+
+    void sb.auth
+      .getSession()
+      .then(async ({ data }) => {
+        await applySession(data.session);
+      })
+      .finally(() => {
+        if (active) setAuthHydrating(false);
+      });
+
+    const { data: authListener } = sb.auth.onAuthStateChange((_event, session) => {
+      void applySession(session);
+    });
+
+    return () => {
+      active = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, [
+    apiMode,
+    hydrateAdminLive,
+    hydrateCustomerLive,
+    hydratePartnerLive,
+    runDeduplicatedHydration,
+  ]);
 
   const appendAuditLocal = (
     actor: string,
@@ -360,7 +964,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const activeVenues = useMemo(
-    () => venues.filter((v) => v.active && activeCityNames.includes(v.locality)),
+    () =>
+      venues.filter(
+        (v) =>
+          v.active &&
+          (activeCityNames.length === 0 || activeCityNames.includes(v.locality))
+      ),
     [venues, activeCityNames]
   );
 
@@ -389,7 +998,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         (c) =>
           c.status === 'APPROVED' &&
           c.is_bookable &&
-          activeCityNames.includes(c.locality) &&
+          (activeCityNames.length === 0 || activeCityNames.includes(c.locality)) &&
           !blockedCompanionIds.has(c.id)
       ),
     [companions, activeCityNames, blockedCompanionIds]
@@ -404,25 +1013,19 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         notify('error', '401 Auth Failed', error?.message || 'Invalid credentials.');
         return false;
       }
-      const profile: CustomerProfile = {
+      const profile = normalizeCustomer({
         auth_user_id: data.user.id,
         full_name: String(data.user.user_metadata?.full_name || email.split('@')[0]),
         email: data.user.email || email,
         phone: String(data.user.user_metadata?.phone || ''),
         age_verified: Boolean(data.user.user_metadata?.age_verified),
         status: 'ACTIVE',
-        notification_prefs: {
-          booking_updates: true,
-          chat_alerts: true,
-          safety_alerts: true,
-          promotions: false,
-        },
-      };
-      setCustomerSessionRaw(profile);
-      const bkRes = await apiRequest<{ bookings: Booking[] }>('/api/customer/bookings', {
-        requireAuth: true,
       });
-      if (bkRes.ok) setBookings(bkRes.data.bookings);
+      setCustomerSessionRaw(profile);
+      const token = data.session?.access_token ?? null;
+      await runDeduplicatedHydration(token, async () => {
+        await hydrateCustomerLive(data.user.id, token);
+      });
       notify('success', '200 Signed In', `Welcome back, ${profile.full_name}.`);
       return true;
     }
@@ -482,40 +1085,28 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         notify('error', '400 Registration Failed', error?.message || 'Unable to register.');
         return false;
       }
-      const created: CustomerProfile = {
+      const created = normalizeCustomer({
         auth_user_id: data.user.id,
         full_name: params.fullName.trim(),
         email: cleanEmail,
         phone: params.phone.trim(),
         age_verified: true,
         status: 'ACTIVE',
-        notification_prefs: {
-          booking_updates: true,
-          chat_alerts: true,
-          safety_alerts: true,
-          promotions: false,
-        },
-      };
+      });
       setCustomers((prev) => [...prev, created]);
       setCustomerSessionRaw(created);
       notify('success', '201 Registered', '18+ Customer account created.');
       return true;
     }
 
-    const created: CustomerProfile = {
+    const created = normalizeCustomer({
       auth_user_id: `cust-uuid-${1000 + customers.length + 1}`,
       full_name: params.fullName.trim(),
       email: cleanEmail,
       phone: params.phone.trim(),
       age_verified: true,
       status: 'ACTIVE',
-      notification_prefs: {
-        booking_updates: true,
-        chat_alerts: true,
-        safety_alerts: true,
-        promotions: false,
-      },
-    };
+    });
     setCustomers((prev) => [...prev, created]);
     setCustomerSessionRaw(created);
     appendAuditLocal(created.email, 'CUSTOMER', 'REGISTER_18_PLUS_CUSTOMER', created.auth_user_id);
@@ -524,6 +1115,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const logoutCustomer = async (): Promise<void> => {
+    hydrationLockRef.current = null;
+    lastPartnerLookupRef.current = null;
     const sb = getBrowserSupabase();
     if (sb) await sb.auth.signOut();
     setCustomerSessionRaw(null);
@@ -591,7 +1184,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       notify('error', '403 Unavailable', 'Companion is not approved or bookable.');
       return false;
     }
-    if (!params.activity || !activeCategoryNames.includes(params.activity) || !comp.activities.includes(params.activity)) {
+    if (
+      !params.activity ||
+      (activeCategoryNames.length > 0 && !activeCategoryNames.includes(params.activity)) ||
+      !comp.activities.includes(params.activity)
+    ) {
       notify('error', '400 Invalid Category', 'Selected activity category is disabled or unapproved.');
       return false;
     }
@@ -726,16 +1323,143 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!bk || !verifyCustomerAccess(bk)) return false;
 
     if (apiMode === 'live') {
-      const orderRes = await apiRequest<{ orderId: string; amountPaise: number; currency: string; keyId: string }>(
-        '/api/razorpay/create-order',
-        { method: 'POST', requireAuth: true, body: { bookingId } }
-      );
+      const orderRes = await apiRequest<{
+        orderId: string;
+        amountPaise: number;
+        currency: string;
+        keyId: string;
+      }>('/api/razorpay/create-order', {
+        method: 'POST',
+        requireAuth: true,
+        body: { bookingId },
+      });
       if (!orderRes.ok) {
         notify('error', orderRes.error.code, orderRes.error.error);
         return false;
       }
-      notify('info', '200 Order Created', `Razorpay Order ${orderRes.data.orderId} ready.`);
-      return true;
+
+      const RazorpayCtor = (
+        window as unknown as { Razorpay?: RazorpayConstructor }
+      ).Razorpay;
+
+      if (!RazorpayCtor) {
+        notify(
+          'error',
+          'RAZORPAY_SDK_UNAVAILABLE',
+          'Razorpay Checkout script did not load. Refresh the page and retry.'
+        );
+        return false;
+      }
+
+      return await new Promise<boolean>((resolve) => {
+        let settled = false;
+        const finish = (outcome: boolean): void => {
+          if (settled) return;
+          settled = true;
+          resolve(outcome);
+        };
+
+        try {
+          const rzp = new RazorpayCtor({
+            key: orderRes.data.keyId,
+            amount: orderRes.data.amountPaise,
+            currency: orderRes.data.currency,
+            order_id: orderRes.data.orderId,
+            name: 'VERYA',
+            description: `${bk.activity} • ${bk.companion_name}`,
+            prefill: {
+              name: customerSession?.full_name || bk.customer_name,
+              email: customerSession?.email || bk.customer_email,
+              contact: customerSession?.phone || bk.customer_phone,
+            },
+            theme: {
+              color: '#FF7EB6',
+            },
+            handler: (response: RazorpaySuccessResponse) => {
+              void (async () => {
+                const verifyRes = await apiRequest<{
+                  verified: boolean;
+                  booking?: {
+                    id: string;
+                    status: Booking['status'];
+                    razorpay_payment_id: string;
+                  };
+                }>('/api/razorpay/verify-payment', {
+                  method: 'POST',
+                  requireAuth: true,
+                  body: {
+                    bookingId,
+                    razorpay_order_id: response.razorpay_order_id,
+                    razorpay_payment_id: response.razorpay_payment_id,
+                    razorpay_signature: response.razorpay_signature,
+                  },
+                });
+
+                if (!verifyRes.ok || !verifyRes.data.verified) {
+                  notify(
+                    'error',
+                    verifyRes.ok ? 'VERIFY_FAILED' : verifyRes.error.code,
+                    verifyRes.ok
+                      ? 'Payment signature verification failed.'
+                      : verifyRes.error.error
+                  );
+                  finish(false);
+                  return;
+                }
+
+                setBookings((prev) =>
+                  prev.map((item) =>
+                    item.id === bookingId
+                      ? {
+                          ...item,
+                          status: 'CONFIRMED',
+                          payment_provider: 'RAZORPAY',
+                          razorpay_order_id: response.razorpay_order_id,
+                          razorpay_payment_id: response.razorpay_payment_id,
+                        }
+                      : item
+                  )
+                );
+                notify(
+                  'success',
+                  '200 Payment Verified',
+                  `${bookingId} confirmed via Razorpay.`
+                );
+                finish(true);
+              })();
+            },
+            modal: {
+              ondismiss: () => {
+                notify(
+                  'error',
+                  'PAYMENT_DISMISSED',
+                  'Payment modal closed before completion.'
+                );
+                finish(false);
+              },
+            },
+          });
+
+          rzp.on('payment.failed', (failure: RazorpayFailureResponse) => {
+            notify(
+              'error',
+              failure.error?.code || 'PAYMENT_FAILED',
+              failure.error?.description ||
+                'Razorpay payment failed. Please retry checkout.'
+            );
+            finish(false);
+          });
+
+          rzp.open();
+        } catch {
+          notify(
+            'error',
+            'CHECKOUT_OPEN_FAILED',
+            'Unable to open Razorpay Checkout modal.'
+          );
+          finish(false);
+        }
+      });
     }
 
     const orderId = `order_rzp_test_${bk.id.replace('-', '')}`;
@@ -908,6 +1632,27 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return true;
   };
 
+  const fetchChatMessages = useCallback(
+    async (bookingId: string): Promise<void> => {
+      if (apiMode !== 'live' || !bookingId) return;
+      const res = await apiRequest<{ messages?: ChatMessage[] }>(
+        `/api/customer/chat?bookingId=${encodeURIComponent(bookingId)}`,
+        { requireAuth: true }
+      );
+      if (!res.ok || !Array.isArray(res.data.messages)) return;
+      const incoming = res.data.messages;
+      setChatMessages((prev) => {
+        const otherBookings = prev.filter((m) => m.booking_id !== bookingId);
+        const byId = new Map<string, ChatMessage>();
+        for (const msg of incoming) {
+          byId.set(msg.id, msg);
+        }
+        return [...otherBookings, ...Array.from(byId.values())];
+      });
+    },
+    [apiMode]
+  );
+
   const sendChatMessage = async (
     bookingId: string,
     senderRole: 'CUSTOMER' | 'PARTNER',
@@ -925,6 +1670,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
       if (!res.ok) {
         notify('error', res.error.code, res.error.error);
+        if (res.status === 422) {
+          await fetchChatMessages(bookingId);
+        }
         return;
       }
       setChatMessages((prev) => [...prev, res.data.message]);
@@ -1081,6 +1829,29 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         notify('error', '401 Partner Login Failed', error?.message || 'Invalid credentials.');
         return false;
       }
+
+      const token = data.session?.access_token ?? null;
+      await runDeduplicatedHydration(token, async () => {
+        const hasProfile = await hydratePartnerLive(data.user.id, token);
+        if (token) {
+          lastPartnerLookupRef.current = { token, hasProfile };
+        }
+      });
+
+      const foundProfile =
+        token && lastPartnerLookupRef.current?.token === token
+          ? lastPartnerLookupRef.current.hasProfile
+          : false;
+
+      if (!foundProfile) {
+        notify(
+          'error',
+          '404 No Partner Profile',
+          'No companion application found for this account. Submit Partner Onboarding first.'
+        );
+        return false;
+      }
+
       setPartnerSessionUserId(data.user.id);
       notify('success', '200 Partner Authenticated', 'Partner session active.');
       return true;
@@ -1101,6 +1872,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const logoutPartner = async (): Promise<void> => {
+    hydrationLockRef.current = null;
+    lastPartnerLookupRef.current = null;
     const sb = getBrowserSupabase();
     if (sb) await sb.auth.signOut();
     setPartnerSessionUserId(null);
@@ -1112,6 +1885,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     tier: CompanionTier;
     hourlyRateINR: number;
     bio: string;
+    email?: string;
+    password?: string;
   }): Promise<boolean> => {
     const rule = guardrails[params.tier];
     if (
@@ -1128,67 +1903,150 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     if (apiMode === 'live') {
-      const res = await apiRequest<{ application: Companion }>('/api/partner/apply', {
-        method: 'POST',
-        requireAuth: true,
-        body: {
-          name: params.name,
-          ageGroup: '25',
-          gender: 'Other',
-          locality: params.locality,
-          tier: params.tier,
-          hourlyRateINR: params.hourlyRateINR,
-          bio: params.bio,
-          boundaries: 'Strictly public commercial venues only.',
-        },
-      });
-      if (!res.ok) {
-        notify('error', res.error.code, res.error.error);
+      const sb = getBrowserSupabase();
+      if (!sb) {
+        notify('error', '500 Config Error', 'Supabase Auth client is not configured.');
         return false;
       }
-      notify('success', '201 Application Submitted', 'Pending Admin verification.');
-      return true;
+
+      const existingSession = (await sb.auth.getSession()).data.session;
+      let accessToken = existingSession?.access_token ?? null;
+      let userId = existingSession?.user?.id ?? null;
+
+      partnerSignupInFlightRef.current = true;
+      try {
+        if (!accessToken || !userId) {
+          const cleanEmail = (params.email || '').trim().toLowerCase();
+          const cleanPassword = params.password || '';
+          if (!cleanEmail || cleanPassword.length < 8) {
+            notify(
+              'error',
+              '400 Credentials Required',
+              'Enter a valid email and password (min 8 characters) to register.'
+            );
+            return false;
+          }
+
+          const { data: signUpData, error: signUpErr } = await sb.auth.signUp({
+            email: cleanEmail,
+            password: cleanPassword,
+            options: {
+              data: {
+                full_name: params.name.trim(),
+              },
+            },
+          });
+
+          if (signUpErr || !signUpData.user) {
+            notify(
+              'error',
+              '400 Signup Failed',
+              signUpErr?.message || 'Unable to create partner Auth account.'
+            );
+            return false;
+          }
+
+          if (!signUpData.session?.access_token) {
+            notify(
+              'info',
+              '202 Confirm Email',
+              'Verification email sent. Confirm your email, then sign in on Partner Login to finish onboarding.'
+            );
+            return false;
+          }
+
+          accessToken = signUpData.session.access_token;
+          userId = signUpData.user.id;
+        }
+
+        // Prevent onAuthStateChange from racing before POST /api/partner/apply writes the row
+        hydrationLockRef.current = { token: accessToken, promise: Promise.resolve() };
+        lastPartnerLookupRef.current = { token: accessToken, hasProfile: true };
+
+        const res = await apiRequest<{ application: Partial<Companion> & { id: string } }>(
+          '/api/partner/apply',
+          {
+            method: 'POST',
+            requireAuth: true,
+            overrideToken: accessToken,
+            body: {
+              name: params.name,
+              ageGroup: '25',
+              gender: 'Other',
+              locality: params.locality,
+              tier: params.tier,
+              hourlyRateINR: params.hourlyRateINR,
+              bio: params.bio,
+              boundaries: 'Strictly public commercial venues only.',
+            },
+          }
+        );
+
+        if (!res.ok || !res.data.application) {
+          hydrationLockRef.current = null;
+          lastPartnerLookupRef.current = null;
+          notify(
+            'error',
+            res.ok ? 'APPLY_FAILED' : res.error.code,
+            res.ok ? 'Unable to submit partner application.' : res.error.error
+          );
+          return false;
+        }
+
+        const pendingProfile = normalizeCompanion(res.data.application, 0, {
+          auth_user_id: userId,
+          app_metadata_role: 'CUSTOMER',
+          status: 'PENDING',
+          is_bookable: false,
+          bio: params.bio.trim(),
+          boundaries: 'Strictly public commercial venues only.',
+        });
+
+        setCompanions((prev) => {
+          const rest = prev.filter(
+            (c) => c.id !== pendingProfile.id && c.auth_user_id !== userId
+          );
+          return [pendingProfile, ...rest];
+        });
+        setPartnerSessionUserId(userId);
+        notify(
+          'success',
+          '201 Application Submitted',
+          'Pending Admin verification. Upload your Govt ID to continue.'
+        );
+        return true;
+      } finally {
+        partnerSignupInFlightRef.current = false;
+      }
     }
 
     const newUuid = `part-uuid-${2000 + companions.length + 1}`;
     const newId = `comp-${companions.length + 1}`;
-    const initials = params.name
-      .trim()
-      .split(/\s+/)
-      .map((w) => w[0]?.toUpperCase() || '')
-      .join('')
-      .slice(0, 2) || 'VP';
-
-    const created: Companion = {
-      id: newId,
-      auth_user_id: newUuid,
-      app_metadata_role: 'CUSTOMER',
-      slug: `${params.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${newId}`,
-      name: params.name.trim(),
-      age_group: '25',
-      gender: 'Other',
-      locality: params.locality,
-      secondary_areas: [],
-      tier: params.tier,
-      hourly_rate_paise: Math.round(params.hourlyRateINR * 100),
-      languages: ['English', 'Hindi'],
-      activities: ['Coffee & conversation'],
-      bio: params.bio.trim(),
-      boundaries: 'Strictly public commercial venues only.',
-      kyc_ref: `KYC-PENDING-${newId.toUpperCase()}`,
-      id_verified: false,
-      interview_passed: false,
-      is_bookable: false,
-      status: 'PENDING',
-      avatar_initials: initials,
-      avatar_bg: '#3F1426',
-      portrait_hue: 'rose',
-      rating_avg: 0,
-      reviews_count: 0,
-      completed_count: 0,
-      radar_x_pct: 52,
-      radar_y_pct: 46,
-    };
+    const created = normalizeCompanion(
+      {
+        id: newId,
+        auth_user_id: newUuid,
+        app_metadata_role: 'CUSTOMER',
+        slug: `${params.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${newId}`,
+        name: params.name.trim(),
+        locality: params.locality,
+        tier: params.tier,
+        hourly_rate_paise: Math.round(params.hourlyRateINR * 100),
+        activities: ['Coffee & conversation'],
+        bio: params.bio.trim(),
+        boundaries: 'Strictly public commercial venues only.',
+        kyc_ref: `KYC-PENDING-${newId.toUpperCase()}`,
+        id_verified: false,
+        interview_passed: false,
+        is_bookable: false,
+        status: 'PENDING',
+        avatar_bg: '#3F1426',
+        portrait_hue: 'rose',
+        radar_x_pct: 52,
+        radar_y_pct: 46,
+      },
+      companions.length
+    );
     setCompanions((prev) => [...prev, created]);
     setPartnerSessionUserId(newUuid);
     appendAuditLocal(params.name.trim(), 'APPLICANT', 'SUBMIT_PARTNER_APPLICATION', newId);
@@ -1322,7 +2180,15 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         notify('error', res.error.code, res.error.error);
         return false;
       }
-      setAvailability((prev) => [...prev, res.data.slot]);
+      setAvailability((prev) => [
+        ...prev,
+        {
+          ...res.data.slot,
+          companion_id: res.data.slot.companion_id || partner.id,
+          start_time: String(res.data.slot.start_time).slice(0, 5),
+          end_time: String(res.data.slot.end_time).slice(0, 5),
+        },
+      ]);
       notify('success', '201 Slot Saved', 'Weekly availability added.');
       return true;
     }
@@ -1378,7 +2244,13 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         notify('error', res.error.code, res.error.error);
         return false;
       }
-      setBlockedDates((prev) => [...prev, res.data.blockedDate]);
+      setBlockedDates((prev) => [
+        ...prev,
+        {
+          ...res.data.blockedDate,
+          companion_id: res.data.blockedDate.companion_id || partner.id,
+        },
+      ]);
       notify('success', '201 Date Blocked', `${blockedDate} blocked.`);
       return true;
     }
@@ -1427,6 +2299,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setBookings((prev) =>
         prev.map((item) => (item.id === bookingId ? { ...item, status: nextStatus } : item))
       );
+      if (nextStatus === 'COMPLETED' && partnerSessionUserId) {
+        await hydratePartnerLive(partnerSessionUserId);
+      }
       notify('success', '200 Updated', `${bookingId} -> ${nextStatus}.`);
       return true;
     }
@@ -1533,18 +2408,19 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       const meta = (data.user.app_metadata || {}) as Record<string, unknown>;
       if (meta.role !== 'ADMIN') {
+        hydrationLockRef.current = null;
+        lastPartnerLookupRef.current = null;
+        await sb.auth.signOut();
         notify('error', '403 Forbidden', 'Account lacks ADMIN app_metadata role.');
         return false;
       }
       setAdminAuthenticated(true);
-      if (
-        meta.admin_role === 'SUPER_ADMIN' ||
-        meta.admin_role === 'VERIFICATION_OFFICER' ||
-        meta.admin_role === 'SAFETY_OFFICER' ||
-        meta.admin_role === 'FINANCE_MANAGER'
-      ) {
-        setAdminSubRole(meta.admin_role);
-      }
+      const sub = parseAdminSubRole(meta.admin_role);
+      if (sub) setAdminSubRole(sub);
+      const token = data.session?.access_token ?? null;
+      await runDeduplicatedHydration(token, async () => {
+        await hydrateAdminLive(token);
+      });
       return true;
     }
     setAdminAuthenticated(true);
@@ -1553,6 +2429,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const logoutAdmin = async (): Promise<void> => {
+    hydrationLockRef.current = null;
+    lastPartnerLookupRef.current = null;
     const sb = getBrowserSupabase();
     if (sb) await sb.auth.signOut();
     setAdminAuthenticated(false);
@@ -2114,6 +2992,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         activeCategoryNames,
         activeVenues,
         publicCatalogCompanions,
+        authHydrating,
         customerSession,
         partnerSessionUserId,
         adminAuthenticated,
@@ -2128,6 +3007,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         customerCheckIn,
         cancelCustomerBooking,
         submitVerifiedReview,
+        fetchChatMessages,
         sendChatMessage,
         submitSafetyIncident,
         toggleBlockCompanion,

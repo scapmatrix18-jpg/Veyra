@@ -30,3 +30,7 @@ npm run dev         # local preview (set VITE_API_MODE=demo for offline mock mod
 5. Create `kyc-documents` (`public = false`) and `companion-photos` buckets in Supabase Storage.
 6. Test `supabase/migrations/001a` through `006` + `pg_dump`/`pg_restore` in a disposable PostgreSQL database before any production run.
 7. Complete Razorpay Test Mode QA before switching to Live Mode after KYC approval.
+
+## Vercel Hobby Plan Single-Function Architecture
+- All 30 endpoint handlers live under `api/_handlers/` (underscore-prefixed so Vercel does not count them as separate Serverless Functions) alongside shared helpers in `api/_lib/`.
+- A single catch-all entrypoint `api/[...route].ts` dispatches every `/api/...` route (1 Serverless Function total) while preserving raw request streams (`bodyParser: false`) for `/api/razorpay/webhook` HMAC verification.

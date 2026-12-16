@@ -17,6 +17,7 @@ import type { AdminSubRole } from '../types/domain';
 
 export const AdminLayout: React.FC = () => {
   const {
+    apiMode,
     ambientMotion,
     setAmbientMotion,
     adminAuthenticated,
@@ -77,17 +78,26 @@ export const AdminLayout: React.FC = () => {
             >
               <Snowflake className="w-4 h-4" />
             </button>
-            <select
-              value={adminSubRole}
-              onChange={(e) => setAdminSubRole(e.target.value as AdminSubRole)}
-              aria-label="Admin RBAC Sub-Role"
-              className="h-10 px-3 rounded-full bg-[#14101B] border border-pink-200/25 text-[11px] font-bold text-[#FFB3D1]"
-            >
-              <option value="SUPER_ADMIN">SUPER_ADMIN</option>
-              <option value="VERIFICATION_OFFICER">VERIFICATION_OFFICER</option>
-              <option value="SAFETY_OFFICER">SAFETY_OFFICER</option>
-              <option value="FINANCE_MANAGER">FINANCE_MANAGER</option>
-            </select>
+            {apiMode === 'demo' ? (
+              <select
+                value={adminSubRole}
+                onChange={(e) => setAdminSubRole(e.target.value as AdminSubRole)}
+                aria-label="Admin RBAC Sub-Role"
+                className="h-10 px-3 rounded-full bg-[#14101B] border border-pink-200/25 text-[11px] font-bold text-[#FFB3D1]"
+              >
+                <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                <option value="VERIFICATION_OFFICER">VERIFICATION_OFFICER</option>
+                <option value="SAFETY_OFFICER">SAFETY_OFFICER</option>
+                <option value="FINANCE_MANAGER">FINANCE_MANAGER</option>
+              </select>
+            ) : (
+              <span
+                title="Server-verified Admin RBAC role"
+                className="h-10 px-3.5 rounded-full bg-[#14101B] border border-pink-200/25 text-[11px] font-bold text-[#FFB3D1] inline-flex items-center whitespace-nowrap"
+              >
+                {adminSubRole}
+              </span>
+            )}
           </div>
         </div>
       </header>

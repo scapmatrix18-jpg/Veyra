@@ -9,7 +9,9 @@ export const CustomerAuthPages: React.FC = () => {
   const { apiMode, customers, loginCustomer, registerCustomer } = usePlatform();
 
   const isRegister = location.pathname === '/register';
-  const [email, setEmail] = useState<string>('devansh.preview@example.invalid');
+  const [email, setEmail] = useState<string>(
+    apiMode === 'demo' ? 'devansh.preview@example.invalid' : ''
+  );
   const [password, setPassword] = useState<string>('');
   const [fullName, setFullName] = useState<string>('');
   const [phone, setPhone] = useState<string>('');

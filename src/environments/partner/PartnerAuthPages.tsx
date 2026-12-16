@@ -4,6 +4,13 @@ import { usePlatform } from '../../context/PlatformContext';
 import type { CompanionTier } from '../../types/domain';
 import { BlossomButton } from '../../design-system/BlossomButton';
 
+const FALLBACK_CITIES: readonly string[] = [
+  'Gurugram',
+  'South Delhi',
+  'Central Delhi',
+  'Noida',
+];
+
 export const PartnerAuthPages: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -24,6 +31,8 @@ export const PartnerAuthPages: React.FC = () => {
   const [tier, setTier] = useState<CompanionTier>('Comfort');
   const [rate, setRate] = useState<string>('1199');
   const [bio, setBio] = useState<string>('');
+
+  const cityOptions = activeCityNames.length > 0 ? activeCityNames : FALLBACK_CITIES;
 
   return (
     <section className="max-w-lg mx-auto rounded-[28px] verya-glass p-6 space-y-5">
@@ -62,6 +71,8 @@ export const PartnerAuthPages: React.FC = () => {
               tier,
               hourlyRateINR: Number(rate),
               bio,
+              email: apiMode === 'live' ? email : undefined,
+              password: apiMode === 'live' ? password : undefined,
             });
             if (ok) navigate('/partner/dashboard');
           }}
@@ -74,13 +85,34 @@ export const PartnerAuthPages: React.FC = () => {
             placeholder="Full Legal Name"
             className="w-full h-11 px-4 rounded-2xl bg-[#09070D]/80 border border-pink-200/20 text-xs text-[#F8FAFC]"
           />
+          {apiMode === 'live' && (
+            <>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Partner Email Address"
+                className="w-full h-11 px-4 rounded-2xl bg-[#09070D]/80 border border-pink-200/20 text-xs text-[#F8FAFC]"
+              />
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password (min 8 characters)"
+                className="w-full h-11 px-4 rounded-2xl bg-[#09070D]/80 border border-pink-200/20 text-xs text-[#F8FAFC]"
+              />
+            </>
+          )}
           <div className="grid grid-cols-2 gap-2.5">
             <select
               value={locality}
               onChange={(e) => setLocality(e.target.value)}
               className="h-11 px-3 rounded-2xl bg-[#09070D]/80 border border-pink-200/20 text-xs text-[#F8FAFC]"
             >
-              {activeCityNames.map((city) => (
+              {cityOptions.map((city) => (
                 <option key={city} value={city}>{city}</option>
               ))}
             </select>

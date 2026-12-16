@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Send, X } from 'lucide-react';
+import { usePlatform } from '../context/PlatformContext';
 import type { ChatMessage } from '../types/domain';
 
 export const ChatModerationModal: React.FC<{
@@ -9,8 +10,13 @@ export const ChatModerationModal: React.FC<{
   onSend: (bookingId: string, senderRole: 'CUSTOMER' | 'PARTNER', body: string) => void;
   onClose: () => void;
 }> = ({ bookingId, senderRole, messages, onSend, onClose }) => {
+  const { fetchChatMessages } = usePlatform();
   const [text, setText] = useState<string>('');
   const thread = messages.filter((m) => m.booking_id === bookingId);
+
+  useEffect(() => {
+    void fetchChatMessages(bookingId);
+  }, [bookingId, fetchChatMessages]);
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-3">
