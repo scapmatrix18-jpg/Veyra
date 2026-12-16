@@ -20,8 +20,13 @@
   ],
   "rewrites": [
     {
+      "source": "/api/(.*)",
+      "destination": "/api/index?route=$1"
+    },
+    {
       "source": "/((?!api/|assets/|terms\\.html$|privacy\\.html$|cancellation\\.html$|service-policy\\.html$|contact\\.html$|verya-mark\\.svg$).*)",
       "destination": "/index.html"
     }
   ]
 }
+

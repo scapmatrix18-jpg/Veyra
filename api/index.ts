@@ -82,7 +82,7 @@ function resolveRouteKey(req: VercelRequest): string {
   try {
     const pathname = new URL(rawUrl, 'http://localhost').pathname;
     const stripped = pathname.replace(/^\/api\/?/, '').replace(/\/+$/, '');
-    if (stripped && stripped !== '[...route]') {
+    if (stripped && stripped !== '[...route]' && stripped !== 'index') {                        
       return stripped;
     }
   } catch {
