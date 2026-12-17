@@ -698,7 +698,7 @@ BEGIN
   ]
   LOOP
     BEGIN
-      EXECUTE format('TRUNCATE TABLE public.%I;', v_tbl);
+      EXECUTE format('TRUNCATE TABLE public.%I CASCADE;', v_tbl);
       RAISE EXCEPTION 'ABORT 001b: TRUNCATE on public.% was NOT blocked.', v_tbl;
     EXCEPTION
       WHEN OTHERS THEN
