@@ -305,6 +305,9 @@ export const AdminCitiesVenuesPage: React.FC = () => {
   const [venueName, setVenueName] = useState<string>('');
   const [venueAddr, setVenueAddr] = useState<string>('');
   const [venueLocality, setVenueLocality] = useState<string>('Gurugram');
+  const [venueLat, setVenueLat] = useState<string>('');
+  const [venueLng, setVenueLng] = useState<string>('');
+  const [venueRadius, setVenueRadius] = useState<string>('300');
   const [categoryName, setCategoryName] = useState<string>('');
 
   return (
@@ -354,11 +357,21 @@ export const AdminCitiesVenuesPage: React.FC = () => {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            await adminAddVenue(venueName, venueLocality, venueAddr);
+            await adminAddVenue(
+              venueName,
+              venueLocality,
+              venueAddr,
+              venueLat.trim() ? Number(venueLat) : null,
+              venueLng.trim() ? Number(venueLng) : null,
+              venueRadius.trim() ? Number(venueRadius) : 300
+            );
             setVenueName('');
             setVenueAddr('');
+            setVenueLat('');
+            setVenueLng('');
+            setVenueRadius('300');
           }}
-          className="grid grid-cols-1 sm:grid-cols-4 gap-2.5"
+          className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-2.5"
         >
           <input
             required
@@ -383,6 +396,30 @@ export const AdminCitiesVenuesPage: React.FC = () => {
               <option key={c.id} value={c.name}>{c.name}</option>
             ))}
           </select>
+          <input
+            value={venueLat}
+            onChange={(e) => setVenueLat(e.target.value)}
+            type="number"
+            step="any"
+            placeholder="Latitude"
+            className="h-11 px-3.5 rounded-2xl bg-[#09070D]/80 border border-pink-200/20 text-xs text-[#F8FAFC]"
+          />
+          <input
+            value={venueLng}
+            onChange={(e) => setVenueLng(e.target.value)}
+            type="number"
+            step="any"
+            placeholder="Longitude"
+            className="h-11 px-3.5 rounded-2xl bg-[#09070D]/80 border border-pink-200/20 text-xs text-[#F8FAFC]"
+          />
+          <input
+            value={venueRadius}
+            onChange={(e) => setVenueRadius(e.target.value)}
+            type="number"
+            min="0"
+            placeholder="Radius meters"
+            className="h-11 px-3.5 rounded-2xl bg-[#09070D]/80 border border-pink-200/20 text-xs text-[#F8FAFC]"
+          />
           <BlossomButton type="submit">Add Public Venue</BlossomButton>
         </form>
 
@@ -397,6 +434,11 @@ export const AdminCitiesVenuesPage: React.FC = () => {
                   {v.name} ({v.locality})
                 </p>
                 <p className="text-[11px] text-[#B8AEBF]">{v.address}</p>
+                {v.lat != null && v.lng != null && (
+                  <p className="text-[10px] font-mono text-[#B8AEBF]">
+                    {v.lat}, {v.lng} • {v.geofence_radius_m ?? 300}m
+                  </p>
+                )}
               </div>
               <button
                 type="button"

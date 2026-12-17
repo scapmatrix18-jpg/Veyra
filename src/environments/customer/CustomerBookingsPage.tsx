@@ -6,12 +6,14 @@ import { formatINR } from '../../services/pricing';
 import { StatusBadge } from '../../design-system/StatusBadge';
 import { BlossomButton } from '../../design-system/BlossomButton';
 import { ChatModerationModal } from '../../design-system/ChatModerationModal';
+import { ActiveBookingLocationTracker } from '../../components/ActiveBookingLocationTracker';
 
 export const CustomerBookingsPage: React.FC = () => {
   const navigate = useNavigate();
   const {
     customerSession,
     bookings,
+    venues,
     chatMessages,
     sendChatMessage,
     customerCheckIn,
@@ -65,6 +67,16 @@ export const CustomerBookingsPage: React.FC = () => {
               {bk.duration_hours}h) •{' '}
               <strong className="text-[#F8FAFC]">{formatINR(bk.total_paise)}</strong>
             </p>
+
+            {['CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS'].includes(bk.status) && (
+              <ActiveBookingLocationTracker
+                bookingId={bk.id}
+                role="CUSTOMER"
+                venueName={bk.venue_name}
+                venueLat={venues.find((venue) => venue.id === bk.venue_id)?.lat}
+                venueLng={venues.find((venue) => venue.id === bk.venue_id)?.lng}
+              />
+            )}
 
             {bk.customer_user_id === null && (
               <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-400/25 rounded-xl px-3 py-1.5">

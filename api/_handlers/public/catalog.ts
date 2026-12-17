@@ -24,7 +24,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       await Promise.all([
       supabase
         .from('approved_venues')
-        .select('id, name, locality, address, category, active')
+        .select('id, name, locality, address, category, active, lat, lng, geofence_radius_m')
         .eq('active', true),
       supabase
         .from('companion_profiles')

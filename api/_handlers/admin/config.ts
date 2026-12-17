@@ -44,7 +44,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     action: 'UPDATE_SETTING' | 'UPSERT_VENUE' | 'TOGGLE_VENUE';
     key?: string;
     value?: Record<string, unknown>;
-    venue?: { id?: string; name: string; locality: string; address: string; category?: string; active?: boolean };
+    venue?: { id?: string; name: string; locality: string; address: string; category?: string; active?: boolean; lat?: number | null; lng?: number | null; geofence_radius_m?: number };
     venueId?: string;
     active?: boolean;
   }>(req.body);
@@ -104,6 +104,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           address: body.venue.address.trim(),
           category: isNonEmptyString(body.venue.category, 2, 80) ? body.venue.category.trim() : 'Commercial Plaza',
           active: body.venue.active !== false,
+          lat: body.venue.lat ?? null,
+          lng: body.venue.lng ?? null,
+          geofence_radius_m:
+            body.venue.geofence_radius_m == null
+              ? 300
+              : Number(body.venue.geofence_radius_m),
         },
         { onConflict: 'id' }
       )

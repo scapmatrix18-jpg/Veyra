@@ -81,6 +81,9 @@ export interface ApprovedVenue {
   address: string;
   category: string;
   active: boolean;
+  lat?: number | null;
+  lng?: number | null;
+  geofence_radius_m?: number;
   svg_x: number;
   svg_y: number;
 }

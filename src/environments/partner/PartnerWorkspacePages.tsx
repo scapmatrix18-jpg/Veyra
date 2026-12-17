@@ -7,6 +7,7 @@ import { BlossomButton } from '../../design-system/BlossomButton';
 import { StatusBadge } from '../../design-system/StatusBadge';
 import { ChatModerationModal } from '../../design-system/ChatModerationModal';
 import { PartnerUnderReviewGate } from './PartnerUnderReviewGate';
+import { ActiveBookingLocationTracker } from '../../components/ActiveBookingLocationTracker';
 
 function useCurrentApprovedPartner() {
   const { partnerSessionUserId, companions } = usePlatform();
@@ -70,7 +71,7 @@ export const PartnerDashboardPage: React.FC = () => {
 };
 
 export const PartnerRequestsPage: React.FC = () => {
-  const { bookings, chatMessages, sendChatMessage, transitionPartnerBooking } = usePlatform();
+  const { bookings, venues, chatMessages, sendChatMessage, transitionPartnerBooking } = usePlatform();
   const { partner, isApproved } = useCurrentApprovedPartner();
   const [chatBookingId, setChatBookingId] = useState<string | null>(null);
 
@@ -101,6 +102,16 @@ export const PartnerRequestsPage: React.FC = () => {
             <strong className="text-emerald-300">{formatINR(bk.companion_share_paise)}</strong>{' '}
             (Customer email & phone masked)
           </p>
+
+          {['CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS'].includes(bk.status) && (
+            <ActiveBookingLocationTracker
+              bookingId={bk.id}
+              role="PARTNER"
+              venueName={bk.venue_name}
+              venueLat={venues.find((venue) => venue.id === bk.venue_id)?.lat}
+              venueLng={venues.find((venue) => venue.id === bk.venue_id)?.lng}
+            />
+          )}
 
           <div className="flex flex-wrap gap-2">
             {bk.status === 'REQUESTED' && (

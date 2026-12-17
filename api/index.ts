@@ -12,6 +12,7 @@ import adminPayoutsSettleHandler from './_handlers/admin/payouts/settle';
 import adminRefundsProcessHandler from './_handlers/admin/refunds/process';
 import adminRolesHandler from './_handlers/admin/roles';
 import adminVerificationsSignedUrlHandler from './_handlers/admin/verifications/signed-url';
+import adminVenuesHandler from './_handlers/admin/venues';
 import customerBlocksHandler from './_handlers/customer/blocks';
 import customerBookingsHandler from './_handlers/customer/bookings';
 import customerBookingsCancelHandler from './_handlers/customer/bookings/cancel';
@@ -19,6 +20,7 @@ import customerBookingsCheckinHandler from './_handlers/customer/bookings/checki
 import customerChatHandler from './_handlers/customer/chat';
 import customerIncidentsHandler from './_handlers/customer/incidents';
 import customerReviewsHandler from './_handlers/customer/reviews';
+import bookingsLocationPingHandler from './_handlers/bookings/location-ping';
 import partnerApplyHandler from './_handlers/partner/apply';
 import partnerAvailabilityHandler from './_handlers/partner/availability';
 import partnerBookingsHandler from './_handlers/partner/bookings';
@@ -52,6 +54,7 @@ const ROUTES: Record<string, RouteHandler> = {
   'customer/chat': customerChatHandler,
   'customer/incidents': customerIncidentsHandler,
   'customer/reviews': customerReviewsHandler,
+  'bookings/location-ping': bookingsLocationPingHandler,
   'partner/apply': partnerApplyHandler,
   'partner/availability': partnerAvailabilityHandler,
   'partner/bookings': partnerBookingsHandler,
@@ -70,6 +73,7 @@ const ROUTES: Record<string, RouteHandler> = {
   'admin/refunds/process': adminRefundsProcessHandler,
   'admin/roles': adminRolesHandler,
   'admin/verifications/signed-url': adminVerificationsSignedUrlHandler,
+  'admin/venues': adminVenuesHandler,
   'razorpay/create-order': razorpayCreateOrderHandler,
   'razorpay/verify-payment': razorpayVerifyPaymentHandler,
   'razorpay/webhook': razorpayWebhookHandler,

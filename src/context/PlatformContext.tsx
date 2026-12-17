@@ -184,6 +184,9 @@ function normalizeVenue(
     address: raw.address || '',
     category: raw.category || 'Commercial Plaza',
     active: raw.active !== false,
+    lat: raw.lat ?? null,
+    lng: raw.lng ?? null,
+    geofence_radius_m: Number(raw.geofence_radius_m ?? 300),
     svg_x: Number(raw.svg_x ?? 96 + (idx % 4) * 68),
     svg_y: Number(raw.svg_y ?? 84 + (idx % 3) * 52),
   };
@@ -349,7 +352,14 @@ interface PlatformContextValue {
   adminToggleCustomerStatus: (authUserId: string) => Promise<void>;
   adminToggleCity: (cityId: string) => Promise<void>;
   adminAddCity: (name: string) => Promise<void>;
-  adminAddVenue: (name: string, locality: string, address: string) => Promise<void>;
+  adminAddVenue: (
+    name: string,
+    locality: string,
+    address: string,
+    lat?: number | null,
+    lng?: number | null,
+    geofenceRadiusM?: number
+  ) => Promise<void>;
   adminToggleVenue: (venueId: string) => Promise<void>;
   adminToggleCategory: (categoryId: string) => Promise<void>;
   adminAddCategory: (name: string) => Promise<void>;
@@ -2708,7 +2718,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const adminAddVenue = async (
     name: string,
     locality: string,
-    address: string
+    address: string,
+    lat?: number | null,
+    lng?: number | null,
+    geofenceRadiusM = 300
   ): Promise<void> => {
     if (!isSuperAdmin || !name.trim() || !address.trim()) {
       notify('error', '403 Forbidden', 'SUPER_ADMIN + venue name and address required.');
@@ -2721,7 +2734,16 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         requireAuth: true,
         body: {
           action: 'UPSERT_VENUE',
-          venue: { id, name: name.trim(), locality, address: address.trim(), active: true },
+          venue: {
+            id,
+            name: name.trim(),
+            locality,
+            address: address.trim(),
+            active: true,
+            lat: lat ?? null,
+            lng: lng ?? null,
+            geofence_radius_m: geofenceRadiusM,
+          },
         },
       });
     }
@@ -2734,6 +2756,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         address: address.trim(),
         category: 'Commercial Plaza',
         active: true,
+        lat: lat ?? null,
+        lng: lng ?? null,
+        geofence_radius_m: geofenceRadiusM,
         svg_x: 200,
         svg_y: 155,
       },
