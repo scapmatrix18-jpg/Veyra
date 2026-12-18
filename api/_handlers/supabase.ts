@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { applyStrictCors } from '../_lib/cors';
-import { verifyBearerUser } from '../_lib/auth';
+import { applyStrictCors } from '../_lib/cors.js';
+import { verifyBearerUser } from '../_lib/auth.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (applyStrictCors(req, res, ['GET', 'POST', 'OPTIONS'])) return;

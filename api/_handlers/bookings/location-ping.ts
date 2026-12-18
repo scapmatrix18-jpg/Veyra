@@ -1,13 +1,13 @@
 import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { applyStrictCors } from '../../_lib/cors';
-import { verifyBearerUser } from '../../_lib/auth';
-import { getSupabaseAdmin } from '../../_lib/supabaseAdmin';
-import { parseJsonBody } from '../../_lib/validation';
+import { applyStrictCors } from '../../_lib/cors.js';
+import { verifyBearerUser } from '../../_lib/auth.js';
+import { getSupabaseAdmin } from '../../_lib/supabaseAdmin.js';
+import { parseJsonBody } from '../../_lib/validation.js';
 import {
   calculateGeofenceBreachSettlement,
   haversineDistanceMeters,
-} from '../../_lib/geofence';
+} from '../../_lib/geofence.js';
 
 const ACTIVE_STATUSES = ['CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS'];
 const GRACE_SECONDS = 120;

@@ -1,11 +1,11 @@
 import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { applyStrictCors } from '../../../_lib/cors';
-import { verifyBearerUser } from '../../../_lib/auth';
-import { enforceRateLimit } from '../../../_lib/rateLimit';
-import { getSupabaseAdmin } from '../../../_lib/supabaseAdmin';
-import { writeAuditLog } from '../../../_lib/audit';
-import { parseJsonBody } from '../../../_lib/validation';
+import { applyStrictCors } from '../../../_lib/cors.js';
+import { verifyBearerUser } from '../../../_lib/auth.js';
+import { enforceRateLimit } from '../../../_lib/rateLimit.js';
+import { getSupabaseAdmin } from '../../../_lib/supabaseAdmin.js';
+import { writeAuditLog } from '../../../_lib/audit.js';
+import { parseJsonBody } from '../../../_lib/validation.js';
 
 const ALLOWED_KYC_MIME = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
 

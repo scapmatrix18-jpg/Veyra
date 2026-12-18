@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getSupabaseAdmin } from './supabaseAdmin';
-import { writeAuditLog } from './audit';
-import { DEFAULT_PRICING_CONFIG, type PricingConfig } from './pricing';
+import { getSupabaseAdmin } from './supabaseAdmin.js';
+import { writeAuditLog } from './audit.js';
+import { DEFAULT_PRICING_CONFIG, type PricingConfig } from './pricing.js';
 
 export type AppRole = 'CUSTOMER' | 'PARTNER' | 'ADMIN';
 export type AdminSubRole =

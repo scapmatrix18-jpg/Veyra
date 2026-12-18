@@ -1,18 +1,18 @@
 import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { applyStrictCors } from '../../_lib/cors';
-import { assertPlatformOperational, requireCustomer } from '../../_lib/auth';
-import { enforceRateLimit } from '../../_lib/rateLimit';
-import { getSupabaseAdmin } from '../../_lib/supabaseAdmin';
-import { computeServerBookingLedger } from '../../_lib/pricing';
-import { writeAuditLog } from '../../_lib/audit';
+import { applyStrictCors } from '../../_lib/cors.js';
+import { assertPlatformOperational, requireCustomer } from '../../_lib/auth.js';
+import { enforceRateLimit } from '../../_lib/rateLimit.js';
+import { getSupabaseAdmin } from '../../_lib/supabaseAdmin.js';
+import { computeServerBookingLedger } from '../../_lib/pricing.js';
+import { writeAuditLog } from '../../_lib/audit.js';
 import {
   DATE_REGEX,
   TIME_24H_REGEX,
   isNonEmptyString,
   parseJsonBody,
   timeToMinutes,
-} from '../../_lib/validation';
+} from '../../_lib/validation.js';
 
 interface CreateBookingBody {
   companionId: string;

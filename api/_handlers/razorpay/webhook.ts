@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getSupabaseAdmin } from '../../_lib/supabaseAdmin';
-import { writeAuditLog } from '../../_lib/audit';
+import { getSupabaseAdmin } from '../../_lib/supabaseAdmin.js';
+import { writeAuditLog } from '../../_lib/audit.js';
 
 // Raw body preservation (bodyParser: false) is enforced at the catch-all entrypoint api/[...route].ts
 async function readRawBody(req: VercelRequest): Promise<Buffer> {

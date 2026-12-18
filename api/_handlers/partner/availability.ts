@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { applyStrictCors } from '../../_lib/cors';
-import { requirePartner } from '../../_lib/auth';
-import { enforceRateLimit } from '../../_lib/rateLimit';
-import { getSupabaseAdmin } from '../../_lib/supabaseAdmin';
-import { DATE_REGEX, TIME_24H_REGEX, isNonEmptyString, parseJsonBody, timeToMinutes } from '../../_lib/validation';
+import { applyStrictCors } from '../../_lib/cors.js';
+import { requirePartner } from '../../_lib/auth.js';
+import { enforceRateLimit } from '../../_lib/rateLimit.js';
+import { getSupabaseAdmin } from '../../_lib/supabaseAdmin.js';
+import { DATE_REGEX, TIME_24H_REGEX, isNonEmptyString, parseJsonBody, timeToMinutes } from '../../_lib/validation.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (applyStrictCors(req, res, ['GET', 'POST', 'DELETE', 'OPTIONS'])) return;

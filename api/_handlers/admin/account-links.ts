@@ -1,10 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { applyStrictCors } from '../../_lib/cors';
-import { requireAdmin } from '../../_lib/auth';
-import { enforceRateLimit } from '../../_lib/rateLimit';
-import { getSupabaseAdmin } from '../../_lib/supabaseAdmin';
-import { writeAuditLog } from '../../_lib/audit';
-import { isNonEmptyString, isValidUuid, parseJsonBody } from '../../_lib/validation';
+import { applyStrictCors } from '../../_lib/cors.js';
+import { requireAdmin } from '../../_lib/auth.js';
+import { enforceRateLimit } from '../../_lib/rateLimit.js';
+import { getSupabaseAdmin } from '../../_lib/supabaseAdmin.js';
+import { writeAuditLog } from '../../_lib/audit.js';
+import { isNonEmptyString, isValidUuid, parseJsonBody } from '../../_lib/validation.js';
 
 interface AccountLinkBody {
   targetType: 'BOOKING_CUSTOMER' | 'COMPANION_PARTNER';
