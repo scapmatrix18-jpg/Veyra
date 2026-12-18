@@ -8,7 +8,7 @@ function getAllowedOrigins(): string[] {
     .filter((item) => item.length > 0 && item !== '*');
 
   if (process.env.NODE_ENV !== 'production') {
-    list.push('http://localhost:5173', 'http://127.0.0.1:5173');
+    list.push('http://localhost:5173', 'http://127.0.0.1:5173', 'http://veyra-vent-pi.vercel.app');
   }
   return list;
 }
