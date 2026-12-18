@@ -264,6 +264,7 @@ interface PlatformContextValue {
 
   // Auth sessions (isolated per environment)
   authHydrating: boolean;
+  adminHydrating: boolean;
   customerSession: CustomerProfile | null;
   partnerSessionUserId: string | null;
   adminAuthenticated: boolean;
@@ -437,6 +438,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [authHydrating, setAuthHydrating] = useState<boolean>(
     apiMode === 'live' && Boolean(getBrowserSupabase())
   );
+  const [adminHydrating, setAdminHydrating] = useState<boolean>(false);
 
   // Deduplication & signup race guards for live Supabase Auth hydration
   const hydrationLockRef = useRef<{ token: string; promise: Promise<void> } | null>(null);
@@ -903,7 +905,13 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           setAdminAuthenticated(true);
           const sub = parseAdminSubRole(appMeta.admin_role);
           if (sub) setAdminSubRole(sub);
-          await hydrateAdminLive(token);
+          setAuthHydrating(false);
+          setAdminHydrating(true);
+          try {
+            await hydrateAdminLive(token);
+          } finally {
+            setAdminHydrating(false);
+          }
           return;
         }
 
@@ -3046,6 +3054,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         publicCatalogCompanions,
         refreshPublicCatalog,
         authHydrating,
+        adminHydrating,
         customerSession,
         partnerSessionUserId,
         adminAuthenticated,

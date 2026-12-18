@@ -290,6 +290,7 @@ export const AdminPartnersCustomersPage: React.FC = () => {
 
 export const AdminCitiesVenuesPage: React.FC = () => {
   const {
+    adminHydrating,
     cities,
     venues,
     categories,
@@ -312,6 +313,13 @@ export const AdminCitiesVenuesPage: React.FC = () => {
 
   return (
     <section className="space-y-5">
+      {adminHydrating && (
+        <div aria-busy="true" aria-label="Loading cities, venues, and categories" className="space-y-3">
+          <div className="h-24 rounded-[28px] bg-white/[0.06] animate-pulse" />
+          <div className="h-32 rounded-[28px] bg-white/[0.06] animate-pulse" />
+          <div className="h-20 rounded-[28px] bg-white/[0.06] animate-pulse" />
+        </div>
+      )}
       <div className="rounded-[28px] verya-glass p-5 space-y-3">
         <h1 className="text-base font-extrabold text-[#F8FAFC]">
           Cities & Service Locations (SUPER_ADMIN Only)
