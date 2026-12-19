@@ -3,6 +3,7 @@ import { applyStrictCors } from '../../_lib/cors.js';
 import { requireAdmin } from '../../_lib/auth.js';
 import { enforceRateLimit } from '../../_lib/rateLimit.js';
 import { getSupabaseAdmin } from '../../_lib/supabaseAdmin.js';
+import { sendDbError } from '../../_lib/http.js';
 import { writeAuditLog } from '../../_lib/audit.js';
 import { isNonEmptyString, parseJsonBody } from '../../_lib/validation.js';
 
@@ -45,7 +46,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     .single();
 
   if (error || !updated) {
-    res.status(404).json({ code: 'INCIDENT_NOT_FOUND', error: 'Incident not found.' });
+    sendDbError(res, 'INCIDENT_NOT_FOUND', 'Incident not found.', error, 404);
     return;
   }
 

@@ -3,6 +3,7 @@ import { applyStrictCors } from '../../../_lib/cors.js';
 import { requireAdmin } from '../../../_lib/auth.js';
 import { enforceRateLimit } from '../../../_lib/rateLimit.js';
 import { getSupabaseAdmin } from '../../../_lib/supabaseAdmin.js';
+import { sendDbError } from '../../../_lib/http.js';
 import { writeAuditLog } from '../../../_lib/audit.js';
 import { isNonEmptyString, parseJsonBody } from '../../../_lib/validation.js';
 
@@ -72,7 +73,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     .single();
 
   if (error || !updated) {
-    res.status(409).json({ code: 'SETTLE_CONFLICT', error: 'Payout state changed concurrently.' });
+    sendDbError(res, 'SETTLE_CONFLICT', 'Payout state changed concurrently.', error, 409);
     return;
   }
 

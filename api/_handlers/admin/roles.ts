@@ -3,6 +3,7 @@ import { applyStrictCors } from '../../_lib/cors.js';
 import { requireAdmin, type AdminSubRole } from '../../_lib/auth.js';
 import { enforceRateLimit } from '../../_lib/rateLimit.js';
 import { getSupabaseAdmin } from '../../_lib/supabaseAdmin.js';
+import { sendDbError } from '../../_lib/http.js';
 import { writeAuditLog } from '../../_lib/audit.js';
 import { isValidUuid, parseJsonBody } from '../../_lib/validation.js';
 
@@ -17,11 +18,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   const supabase = getSupabaseAdmin();
 
   if (req.method === 'GET') {
-    const { data: logs } = await supabase
+    const { data: logs, error: logsErr } = await supabase
       .from('audit_logs')
       .select('*')
       .order('created_at', { ascending: false })
       .limit(200);
+    if (logsErr) {
+      sendDbError(res, 'AUDIT_LOGS_LOAD_FAILED', 'Unable to load audit logs.', logsErr);
+      return;
+    }
     res.status(200).json({ auditLogs: logs || [] });
     return;
   }
@@ -51,7 +56,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   });
 
   if (error) {
-    res.status(500).json({ code: 'ROLE_UPDATE_FAILED', error: 'Unable to update Auth app_metadata.' });
+    sendDbError(res, 'ROLE_UPDATE_FAILED', 'Unable to update Auth app_metadata.', error);
     return;
   }
 

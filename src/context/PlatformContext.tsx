@@ -31,6 +31,7 @@ import {
   SEED_VERIFICATION_DOCS,
 } from '../data/seedData';
 import { apiRequest } from '../services/apiClient';
+import type { ApiError } from '../types/domain';
 import { getBrowserSupabase } from '../services/supabaseClient';
 import {
   DAY_NAMES,
@@ -2481,6 +2482,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setAdminAuthenticated(false);
   };
 
+  const notifyApiError = (res: { status: number; error: ApiError }) => {
+    console.error('[admin] API request failed', res.status, res.error);
+    notify('error', `${res.status} ${res.error.code}`, res.error.error);
+  };
+
   const adminToggleVerifyFlag = async (
     companionId: string,
     field: 'id_verified' | 'interview_passed'
@@ -2494,7 +2500,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!target) return;
     const nextVal = !target[field];
     if (apiMode === 'live') {
-      await apiRequest('/api/admin/companions', {
+      const res = await apiRequest('/api/admin/companions', {
         method: 'PATCH',
         requireAuth: true,
         body: {
@@ -2502,6 +2508,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           [field === 'id_verified' ? 'idVerified' : 'interviewPassed']: nextVal,
         },
       });
+      if (!res.ok) {
+        notifyApiError(res);
+        return;
+      }
     }
     setCompanions((prev) =>
       prev.map((c) => (c.id === companionId ? { ...c, [field]: nextVal } : c))
@@ -2538,7 +2548,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         body: { companionId, status: 'APPROVED' },
       });
       if (!res.ok) {
-        notify('error', res.error.code, res.error.error);
+        notifyApiError(res);
         return false;
       }
     }
@@ -2570,11 +2580,15 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return;
     }
     if (apiMode === 'live') {
-      await apiRequest('/api/admin/companions', {
+      const res = await apiRequest('/api/admin/companions', {
         method: 'PATCH',
         requireAuth: true,
         body: { companionId, status: 'SUSPENDED' },
       });
+      if (!res.ok) {
+        notifyApiError(res);
+        return;
+      }
     }
     setCompanions((prev) =>
       prev.map((c) =>
@@ -2600,7 +2614,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         { method: 'POST', requireAuth: true, body: { companionId, storagePath } }
       );
       if (!res.ok) {
-        notify('error', res.error.code, res.error.error);
+        notifyApiError(res);
         return null;
       }
       return res.data.signedUrl;
@@ -2631,7 +2645,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         body: { targetType, recordId, authUserId },
       });
       if (!res.ok) {
-        notify('error', res.error.code, res.error.error);
+        notifyApiError(res);
         return false;
       }
     }
@@ -2664,11 +2678,15 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!target) return;
     const nextStatus: CustomerStatus = target.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
     if (apiMode === 'live') {
-      await apiRequest('/api/admin/customers', {
+      const res = await apiRequest('/api/admin/customers', {
         method: 'PATCH',
         requireAuth: true,
         body: { authUserId, status: nextStatus },
       });
+      if (!res.ok) {
+        notifyApiError(res);
+        return;
+      }
     }
     setCustomers((prev) =>
       prev.map((c) => (c.auth_user_id === authUserId ? { ...c, status: nextStatus } : c))
@@ -2684,7 +2702,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
     const next = cities.map((c) => (c.id === cityId ? { ...c, active: !c.active } : c));
     if (apiMode === 'live') {
-      await apiRequest('/api/admin/config', {
+      const res = await apiRequest('/api/admin/config', {
         method: 'PATCH',
         requireAuth: true,
         body: {
@@ -2693,6 +2711,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           value: { approvalStatus: 'APPROVED', items: next },
         },
       });
+      if (!res.ok) {
+        notifyApiError(res);
+        return;
+      }
     }
     setCities(next);
     appendAuditLocal(`admin:${adminSubRole}`, 'SUPER_ADMIN', 'TOGGLE_CITY', cityId);
@@ -2708,7 +2730,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       { id: `city-${Date.now()}`, name: name.trim(), region: 'Delhi NCR', active: true },
     ];
     if (apiMode === 'live') {
-      await apiRequest('/api/admin/config', {
+      const res = await apiRequest('/api/admin/config', {
         method: 'PATCH',
         requireAuth: true,
         body: {
@@ -2717,6 +2739,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           value: { approvalStatus: 'APPROVED', items: next },
         },
       });
+      if (!res.ok) {
+        notifyApiError(res);
+        return;
+      }
     }
     setCities(next);
     appendAuditLocal(`admin:${adminSubRole}`, 'SUPER_ADMIN', 'ADD_CITY', name.trim());
@@ -2737,7 +2763,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
     const id = `ven-${Date.now()}`;
     if (apiMode === 'live') {
-      await apiRequest('/api/admin/config', {
+      const res = await apiRequest('/api/admin/config', {
         method: 'PATCH',
         requireAuth: true,
         body: {
@@ -2754,6 +2780,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           },
         },
       });
+      if (!res.ok) {
+        notifyApiError(res);
+        return;
+      }
     }
     setVenues((prev) => [
       ...prev,
@@ -2784,11 +2814,15 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!target) return;
     const nextActive = !target.active;
     if (apiMode === 'live') {
-      await apiRequest('/api/admin/config', {
+      const res = await apiRequest('/api/admin/config', {
         method: 'PATCH',
         requireAuth: true,
         body: { action: 'TOGGLE_VENUE', venueId, active: nextActive },
       });
+      if (!res.ok) {
+        notifyApiError(res);
+        return;
+      }
     }
     setVenues((prev) =>
       prev.map((v) => (v.id === venueId ? { ...v, active: nextActive } : v))
@@ -2805,7 +2839,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       c.id === categoryId ? { ...c, active: !c.active } : c
     );
     if (apiMode === 'live') {
-      await apiRequest('/api/admin/config', {
+      const res = await apiRequest('/api/admin/config', {
         method: 'PATCH',
         requireAuth: true,
         body: {
@@ -2814,6 +2848,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           value: { approvalStatus: 'APPROVED', items: next },
         },
       });
+      if (!res.ok) {
+        notifyApiError(res);
+        return;
+      }
     }
     setCategories(next);
     appendAuditLocal(`admin:${adminSubRole}`, 'SUPER_ADMIN', 'TOGGLE_CATEGORY', categoryId);
@@ -2829,7 +2867,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       { id: `cat-${Date.now()}`, name: name.trim(), active: true },
     ];
     if (apiMode === 'live') {
-      await apiRequest('/api/admin/config', {
+      const res = await apiRequest('/api/admin/config', {
         method: 'PATCH',
         requireAuth: true,
         body: {
@@ -2838,6 +2876,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           value: { approvalStatus: 'APPROVED', items: next },
         },
       });
+      if (!res.ok) {
+        notifyApiError(res);
+        return;
+      }
     }
     setCategories(next);
     appendAuditLocal(`admin:${adminSubRole}`, 'SUPER_ADMIN', 'ADD_CATEGORY', name.trim());
@@ -2850,7 +2892,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return;
     }
     if (apiMode === 'live') {
-      await apiRequest('/api/admin/config', {
+      const res = await apiRequest('/api/admin/config', {
         method: 'PATCH',
         requireAuth: true,
         body: {
@@ -2859,6 +2901,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           value: nextCfg as unknown as Record<string, unknown>,
         },
       });
+      if (!res.ok) {
+        notifyApiError(res);
+        return;
+      }
     }
     setGlobalConfig(nextCfg);
     appendAuditLocal(`admin:${adminSubRole}`, adminSubRole, 'UPDATE_GLOBAL_PRICING', 'global_config');
@@ -2893,7 +2939,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         body: { payoutId },
       });
       if (!res.ok) {
-        notify('error', res.error.code, res.error.error);
+        notifyApiError(res);
         return false;
       }
     }
@@ -2917,7 +2963,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         body: { bookingId },
       });
       if (!res.ok) {
-        notify('error', res.error.code, res.error.error);
+        notifyApiError(res);
         return false;
       }
     }
@@ -2939,11 +2985,15 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return;
     }
     if (apiMode === 'live') {
-      await apiRequest('/api/admin/disputes', {
+      const res = await apiRequest('/api/admin/disputes', {
         method: 'PATCH',
         requireAuth: true,
         body: { incidentId, status: 'RESOLVED' },
       });
+      if (!res.ok) {
+        notifyApiError(res);
+        return;
+      }
     }
     setIncidents((prev) =>
       prev.map((i) => (i.id === incidentId ? { ...i, status: 'RESOLVED' } : i))
@@ -2962,7 +3012,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (key === 'bookingsEnabled') {
       const next = { ...globalConfig, bookingsEnabled: !globalConfig.bookingsEnabled };
       if (apiMode === 'live') {
-        await apiRequest('/api/admin/config', {
+        const res = await apiRequest('/api/admin/config', {
           method: 'PATCH',
           requireAuth: true,
           body: {
@@ -2971,6 +3021,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             value: next as unknown as Record<string, unknown>,
           },
         });
+        if (!res.ok) {
+          notifyApiError(res);
+          return;
+        }
       }
       setGlobalConfig(next);
       appendAuditLocal(`admin:${adminSubRole}`, 'SUPER_ADMIN', 'TOGGLE_BOOKINGS_ENABLED', String(next.bookingsEnabled));
@@ -2979,7 +3033,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const nextFlags = { ...platformFlags, [key]: !platformFlags[key] };
     if (apiMode === 'live') {
-      await apiRequest('/api/admin/config', {
+      const res = await apiRequest('/api/admin/config', {
         method: 'PATCH',
         requireAuth: true,
         body: {
@@ -2988,6 +3042,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           value: nextFlags as unknown as Record<string, unknown>,
         },
       });
+      if (!res.ok) {
+        notifyApiError(res);
+        return;
+      }
     }
     setPlatformFlags(nextFlags);
     appendAuditLocal(`admin:${adminSubRole}`, 'SUPER_ADMIN', `TOGGLE_${key.toUpperCase()}`, String(nextFlags[key]));
@@ -3008,7 +3066,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         body: { authUserId: targetUuid, adminRole: role },
       });
       if (!res.ok) {
-        notify('error', res.error.code, res.error.error);
+        notifyApiError(res);
         return;
       }
     }

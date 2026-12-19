@@ -3,6 +3,7 @@ import { applyStrictCors } from '../../_lib/cors.js';
 import { requireAdmin } from '../../_lib/auth.js';
 import { enforceRateLimit } from '../../_lib/rateLimit.js';
 import { getSupabaseAdmin } from '../../_lib/supabaseAdmin.js';
+import { sendDbError } from '../../_lib/http.js';
 import { writeAuditLog } from '../../_lib/audit.js';
 import { isValidUuid, parseJsonBody } from '../../_lib/validation.js';
 
@@ -22,7 +23,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       .select('auth_user_id, full_name, email, phone, age_verified, status, created_at')
       .order('created_at', { ascending: false });
     if (error) {
-      res.status(500).json({ code: 'DB_ERROR', error: 'Unable to load customers.' });
+      sendDbError(res, 'DB_ERROR', 'Unable to load customers.', error);
       return;
     }
     res.status(200).json({ customers: data || [] });
@@ -48,7 +49,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     .single();
 
   if (error || !updated) {
-    res.status(404).json({ code: 'CUSTOMER_NOT_FOUND', error: 'Customer profile not found.' });
+    sendDbError(res, 'CUSTOMER_NOT_FOUND', 'Customer profile not found.', error, 404);
     return;
   }
 

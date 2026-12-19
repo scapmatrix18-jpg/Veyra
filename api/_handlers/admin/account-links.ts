@@ -3,6 +3,7 @@ import { applyStrictCors } from '../../_lib/cors.js';
 import { requireAdmin } from '../../_lib/auth.js';
 import { enforceRateLimit } from '../../_lib/rateLimit.js';
 import { getSupabaseAdmin } from '../../_lib/supabaseAdmin.js';
+import { sendDbError } from '../../_lib/http.js';
 import { writeAuditLog } from '../../_lib/audit.js';
 import { isNonEmptyString, isValidUuid, parseJsonBody } from '../../_lib/validation.js';
 
@@ -51,7 +52,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       .single();
 
     if (error || !updated) {
-      res.status(404).json({ code: 'BOOKING_NOT_FOUND', error: 'Booking record not found.' });
+      sendDbError(res, 'BOOKING_NOT_FOUND', 'Booking record not found.', error, 404);
       return;
     }
 
@@ -85,7 +86,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     .single();
 
   if (compErr || !comp) {
-    res.status(404).json({ code: 'COMPANION_NOT_FOUND', error: 'Companion record not found.' });
+    sendDbError(res, 'COMPANION_NOT_FOUND', 'Companion record not found.', compErr, 404);
     return;
   }
 
