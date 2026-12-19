@@ -7,7 +7,7 @@ function getAllowedOrigins(): string[] {
     .map((item) => item.trim().replace(/\/+$/, ''))
     .filter((item) => item.length > 0 && item !== '*');
 
-  list.push('http://localhost:5173', 'http://127.0.0.1:5173', 'https://veyra-vent-pi.vercel.app');
+  list.push('http://localhost:5173', 'http://127.0.0.1:5173', 'https://veyra-vert-pi.vercel.app');
   return list;
 }
 
