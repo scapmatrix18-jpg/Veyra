@@ -4,6 +4,7 @@ import { applyStrictCors } from '../../_lib/cors.js';
 import { requireAdmin } from '../../_lib/auth.js';
 import { enforceRateLimit } from '../../_lib/rateLimit.js';
 import { getSupabaseAdmin } from '../../_lib/supabaseAdmin.js';
+import { sendDbError } from '../../_lib/http.js';
 import { writeAuditLog } from '../../_lib/audit.js';
 import { isNonEmptyString, parseJsonBody } from '../../_lib/validation.js';
 
@@ -27,10 +28,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   const supabase = getSupabaseAdmin();
 
   if (req.method === 'GET') {
-    const [{ data: settings }, { data: venues }] = await Promise.all([
+    const [{ data: settings, error: settingsErr }, { data: venues, error: venuesErr }] = await Promise.all([
       supabase.from('system_settings').select('key, value, updated_at').order('key'),
       supabase.from('approved_venues').select('*').order('name'),
     ]);
+    if (settingsErr || venuesErr) {
+      sendDbError(
+        res,
+        settingsErr ? 'SETTINGS_LOAD_FAILED' : 'VENUES_LOAD_FAILED',
+        'Unable to load admin configuration.',
+        settingsErr || venuesErr
+      );
+      return;
+    }
     res.status(200).json({ settings: settings || [], venues: venues || [] });
     return;
   }
@@ -67,7 +77,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       .single();
 
     if (error || !updated) {
-      res.status(500).json({ code: 'SETTING_UPDATE_FAILED', error: 'Could not update setting.' });
+      sendDbError(res, 'SETTING_UPDATE_FAILED', 'Could not update setting.', error, 500);
       return;
     }
 
@@ -117,7 +127,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       .single();
 
     if (error || !saved) {
-      res.status(500).json({ code: 'VENUE_SAVE_FAILED', error: 'Could not save public venue.' });
+      sendDbError(res, 'VENUE_SAVE_FAILED', 'Could not save public venue.', error, 500);
       return;
     }
 
@@ -140,7 +150,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       .single();
 
     if (error || !saved) {
-      res.status(404).json({ code: 'VENUE_NOT_FOUND', error: 'Venue not found.' });
+      sendDbError(res, 'VENUE_NOT_FOUND', 'Venue not found.', error, 404);
       return;
     }
 

@@ -64,7 +64,11 @@ export async function verifyBearerUser(
       action: 'AUTH_401_INVALID_JWT',
       entity: req.url || 'unknown',
     });
-    res.status(401).json({ code: 'INVALID_TOKEN', error: 'Invalid or expired authentication token.' });
+    const status = typeof error?.status === 'number' && error.status >= 500 ? 502 : 401;
+    res.status(status).json({
+      code: status === 502 ? 'AUTH_PROVIDER_ERROR' : 'INVALID_TOKEN',
+      error: `Invalid or expired authentication token${error?.message ? `: ${error.message}` : '.'}`,
+    });
     return null;
   }
 
@@ -76,15 +80,24 @@ export async function verifyBearerUser(
       ? rawRole
       : 'CUSTOMER';
 
-  const rawAdminRole = appMeta.admin_role;
-  const adminRole: AdminSubRole | null =
-    role === 'ADMIN' &&
-    (rawAdminRole === 'SUPER_ADMIN' ||
+  const rawAdminRole =
+    typeof appMeta.admin_role === 'string' ? appMeta.admin_role.trim().toUpperCase() : '';
+  let adminRole: AdminSubRole | null = null;
+  if (role === 'ADMIN') {
+    if (
+      rawAdminRole === 'SUPER_ADMIN' ||
       rawAdminRole === 'VERIFICATION_OFFICER' ||
       rawAdminRole === 'SAFETY_OFFICER' ||
-      rawAdminRole === 'FINANCE_MANAGER')
-      ? rawAdminRole
-      : null;
+      rawAdminRole === 'FINANCE_MANAGER'
+    ) {
+      adminRole = rawAdminRole;
+    } else if (!rawAdminRole) {
+      // Legacy admins were provisioned with app_metadata.role = 'ADMIN' only.
+      // app_metadata is server-controlled, and the admin UI already treats these
+      // accounts as SUPER_ADMIN, so mirror that on the server.
+      adminRole = 'SUPER_ADMIN';
+    }
+  }
 
   return {
     id: data.user.id,
@@ -200,7 +213,12 @@ export async function requireAdmin(
     });
     res.status(403).json({
       code: 'FORBIDDEN',
-      error: 'Insufficient server-verified admin role permissions.',
+      error:
+        actor.role !== 'ADMIN'
+          ? `Admin role required. Your account has app_metadata.role = "${actor.role}".`
+          : !actor.adminRole
+            ? 'Admin account has an unrecognized app_metadata.admin_role value.'
+            : `This action requires ${allowedSubRoles.join(' or ')}; your admin_role is ${actor.adminRole}.`,
     });
     return null;
   }

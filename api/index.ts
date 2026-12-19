@@ -1,5 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { applyStrictCors } from './_lib/cors.js';
+import { ServerConfigError } from './_lib/supabaseAdmin.js';
+import healthHandler from './_handlers/health.js';
 
 import adminAccountLinksHandler from './_handlers/admin/account-links.js';
 import adminBookingsHandler from './_handlers/admin/bookings.js';
@@ -46,6 +48,7 @@ type RouteHandler = (req: VercelRequest, res: VercelResponse) => Promise<void> |
 
 const ROUTES: Record<string, RouteHandler> = {
   'supabase': supabaseLegacyHandler,
+  'health': healthHandler,
   'public/catalog': publicCatalogHandler,
   'customer/blocks': customerBlocksHandler,
   'customer/bookings': customerBookingsHandler,
@@ -117,11 +120,46 @@ async function readRawBuffer(req: VercelRequest): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-export default async function handler(
+function describeError(err: unknown): { status: number; code: string; message: string } {
+  if (err instanceof ServerConfigError) {
+    return { status: err.status, code: err.code, message: err.message };
+  }
+  if (err instanceof Error) {
+    const code = (err as { code?: unknown }).code;
+    return {
+      status: 500,
+      code: typeof code === 'string' && code ? code : 'INTERNAL_SERVER_ERROR',
+      message: err.message || 'Unexpected server error.',
+    };
+  }
+  return { status: 500, code: 'INTERNAL_SERVER_ERROR', message: String(err) };
+}
+
+export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  const routeKey = resolveRouteKey(req);
+  try {
+    // Answer CORS preflight before any auth, rate limiting, or body parsing.
+    if ((req.method || '').toUpperCase() === 'OPTIONS') {
+      applyStrictCors(req, res);
+      return;
+    }
+    await routeRequest(routeKey, req, res);
+  } catch (err) {
+    const { status, code, message } = describeError(err);
+    console.error(`[api] Unhandled error on ${req.method} /api/${routeKey}: ${code}: ${message}`, err);
+    if (!res.headersSent) {
+      res.status(status).json({ code, error: message, route: `/api/${routeKey}` });
+    } else {
+      res.end();
+    }
+  }
+}
+
+async function routeRequest(
+  routeKey: string,
   req: VercelRequest,
   res: VercelResponse
 ): Promise<void> {
-  const routeKey = resolveRouteKey(req);
   const targetHandler = ROUTES[routeKey];
 
   if (!targetHandler) {

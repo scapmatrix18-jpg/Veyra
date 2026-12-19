@@ -3,6 +3,7 @@ import { applyStrictCors } from '../../_lib/cors.js';
 import { requireAdmin } from '../../_lib/auth.js';
 import { enforceRateLimit } from '../../_lib/rateLimit.js';
 import { getSupabaseAdmin } from '../../_lib/supabaseAdmin.js';
+import { sendDbError } from '../../_lib/http.js';
 import { writeAuditLog } from '../../_lib/audit.js';
 import { isNonEmptyString, parseJsonBody } from '../../_lib/validation.js';
 
@@ -41,7 +42,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       .order('created_at', { ascending: false });
 
     if (error) {
-      res.status(500).json({ code: 'DB_ERROR', error: 'Unable to load companion profiles.' });
+      sendDbError(res, 'DB_ERROR', 'Unable to load companion profiles.', error);
       return;
     }
     res.status(200).json({ companions: data || [] });
@@ -125,7 +126,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         app_metadata: { role: 'PARTNER' },
       });
       if (promoteErr) {
-        res.status(500).json({ code: 'ROLE_PROMOTION_FAILED', error: 'Failed to promote Auth user to PARTNER role.' });
+        sendDbError(res, 'ROLE_PROMOTION_FAILED', 'Failed to promote Auth user to PARTNER role.', promoteErr);
         return;
       }
     }
@@ -145,7 +146,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     .single();
 
   if (error || !updated) {
-    res.status(500).json({ code: 'UPDATE_FAILED', error: 'Unable to update companion.' });
+    sendDbError(res, 'UPDATE_FAILED', 'Unable to update companion.', error, 500);
     return;
   }
 

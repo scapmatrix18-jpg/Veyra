@@ -3,6 +3,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { applyStrictCors } from '../../_lib/cors.js';
 import { requireAdmin } from '../../_lib/auth.js';
 import { getSupabaseAdmin } from '../../_lib/supabaseAdmin.js';
+import { sendDbError } from '../../_lib/http.js';
 import { writeAuditLog } from '../../_lib/audit.js';
 import { isNonEmptyString, parseJsonBody } from '../../_lib/validation.js';
 
@@ -18,7 +19,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       .select('id, name, locality, address, category, active, lat, lng, geofence_radius_m')
       .order('name');
     if (error) {
-      res.status(500).json({ code: 'VENUES_LOAD_FAILED', error: 'Unable to load venues.' });
+      sendDbError(res, 'VENUES_LOAD_FAILED', 'Unable to load venues.', error);
       return;
     }
     res.status(200).json({ venues: data || [] });
@@ -96,7 +97,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     .select('id, name, locality, address, category, active, lat, lng, geofence_radius_m')
     .single();
   if (error || !saved) {
-    res.status(500).json({ code: 'VENUE_SAVE_FAILED', error: 'Could not save public venue.' });
+    sendDbError(res, 'VENUE_SAVE_FAILED', 'Could not save public venue.', error, 500);
     return;
   }
   await writeAuditLog({

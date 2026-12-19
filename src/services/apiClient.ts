@@ -40,24 +40,43 @@ export async function apiRequest<TResponse>(
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
 
-    const parsed = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    const rawText = await response.text().catch(() => '');
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : {};
+    } catch {
+      parsed = {};
+    }
+
     if (!response.ok) {
+      // Vercel platform failures (e.g. FUNCTION_INVOCATION_FAILED) return plain text, not JSON.
+      const fallbackMessage = rawText.trim()
+        ? rawText.trim().slice(0, 300)
+        : `${response.status} ${response.statusText || 'Request failed'}`;
       return {
         ok: false,
         status: response.status,
         error: {
           code: typeof parsed.code === 'string' ? parsed.code : `HTTP_${response.status}`,
-          error: typeof parsed.error === 'string' ? parsed.error : 'Request failed.',
+          error:
+            typeof parsed.error === 'string'
+              ? parsed.error
+              : typeof parsed.message === 'string'
+                ? parsed.message
+                : fallbackMessage,
         },
       };
     }
 
     return { ok: true, data: parsed as TResponse };
-  } catch {
+  } catch (err) {
     return {
       ok: false,
-      status: 503,
-      error: { code: 'NETWORK_UNAVAILABLE', error: 'Unable to reach VERYA API.' },
+      status: 0,
+      error: {
+        code: 'NETWORK_UNAVAILABLE',
+        error: `Unable to reach VERYA API: ${err instanceof Error ? err.message : String(err)}`,
+      },
     };
   }
 }
