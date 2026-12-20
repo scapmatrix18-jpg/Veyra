@@ -3070,9 +3070,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
     }
-    setAdminSubRole(role);
     appendAuditLocal(`admin:${adminSubRole}`, 'SUPER_ADMIN', 'ASSIGN_ADMIN_ROLE', `${targetUuid} -> ${role}`);
-    notify('success', '200 Role Updated', `Active role set to ${role}.`);
+    notify('success', '200 Role Updated', `Assigned ${role} to ${targetUuid}.`);
   };
 
   return (

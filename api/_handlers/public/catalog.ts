@@ -20,7 +20,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     const settings = await loadRuntimeSettings();
 
     // Explicit non-PII column allowlist — NEVER select('*'), NEVER include kyc_ref
-    const [venuesRes, companionsRes, reviewsRes, availRes, blockedRes, systemSettingsRes] =
+    const [venuesRes, companionsRes, reviewsRes, availRes, blockedRes] =
       await Promise.all([
       supabase
         .from('approved_venues')
@@ -45,58 +45,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       supabase
         .from('companion_blocked_dates')
         .select('companion_id, blocked_date'),
-      supabase
-        .from('system_settings')
-        .select('key, value')
-        .limit(1)
-        .maybeSingle(),
       ]);
 
-    const systemSettings = (systemSettingsRes.data || {}) as Record<string, unknown>;
-    const enabledCitiesValue = systemSettings.enabled_cities;
-    const approvedCategoriesValue = systemSettings.approved_categories;
-    const systemSettingValue =
-      systemSettings.value && typeof systemSettings.value === 'object'
-        ? (systemSettings.value as Record<string, unknown>)
-        : {};
-    const keyValueItems = Array.isArray(systemSettingValue.items)
-      ? systemSettingValue.items
-      : [];
-    const keyValueNames = keyValueItems
-      .map((item) =>
-        typeof item === 'string'
-          ? item
-          : (item as { name?: unknown; active?: unknown })?.active === true
-            ? (item as { name?: unknown }).name
-            : undefined
-      )
-      .filter((item): item is string => typeof item === 'string');
-    const keyValueCities =
-      systemSettings.key === 'marketplace_cities' ? keyValueNames : [];
-    const keyValueCategories =
-      systemSettings.key === 'marketplace_categories' ? keyValueNames : [];
-    const enabledCities = Array.isArray(enabledCitiesValue)
-      ? enabledCitiesValue
-          .map((item) => typeof item === 'string' ? item : (item as { name?: unknown })?.name)
-          .filter((item): item is string => typeof item === 'string')
-      : [];
-    const approvedCategories = Array.isArray(approvedCategoriesValue)
-      ? approvedCategoriesValue
-          .map((item) => typeof item === 'string' ? item : (item as { name?: unknown })?.name)
-          .filter((item): item is string => typeof item === 'string')
-      : [];
-    const cities =
-      enabledCities.length > 0
-        ? enabledCities
-        : keyValueCities.length > 0
-          ? keyValueCities
-          : settings.activeCities;
-    const categories =
-      approvedCategories.length > 0
-        ? approvedCategories
-        : keyValueCategories.length > 0
-          ? keyValueCategories
-          : settings.activeCategories;
+    const cities = settings.activeCities;
+    const categories = settings.activeCategories;
 
     const cityFilterActive = cities.length > 0;
     const venues = (venuesRes.data || []).filter((v) =>
@@ -130,16 +82,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       },
       flags: {
         bookingsEnabled: settings.globalConfig.bookingsEnabled,
-        maintenanceMode:
-          typeof systemSettings.maintenance_mode === 'boolean'
-            ? systemSettings.maintenance_mode
-            : settings.platformFlags.maintenanceMode,
+        maintenanceMode: settings.platformFlags.maintenanceMode,
         rollbackFrozen: settings.platformFlags.rollbackFrozen,
         rankingEnabled: settings.rankingEnabled,
-        emergencyBookingFreeze:
-          typeof systemSettings.emergency_booking_freeze === 'boolean'
-            ? systemSettings.emergency_booking_freeze
-            : settings.platformFlags.rollbackFrozen,
+        emergencyBookingFreeze: settings.platformFlags.rollbackFrozen,
       },
     });
   } catch {
