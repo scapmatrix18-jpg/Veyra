@@ -146,10 +146,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
             elapsedInsideSeconds: insideSeconds,
             totalBookedSeconds,
           });
+          const cancelledStatus =
+            settlement.customerRefundPaise > 0 ? 'REFUND_PENDING' : 'CANCELLED';
           const { error: cancelError } = await supabase
             .from('bookings')
             .update({
-              status: 'CANCELLED',
+              status: cancelledStatus,
               cancelled_by: 'SYSTEM',
               geofence_breach_started_at: breachStartedAt,
               inside_geofence_seconds: insideSeconds,
@@ -198,7 +200,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       .eq('id', booking.id);
   }
 
-  if (String(booking.status) === 'CANCELLED') {
+  if (
+    geofenceStatus === 'CANCELLED_GEOFENCE_BREACH' ||
+    ['CANCELLED', 'REFUND_PENDING'].includes(String(booking.status))
+  ) {
     geofenceStatus = 'CANCELLED_GEOFENCE_BREACH';
   } else if (breachStartedAt) {
     geofenceStatus = 'WARNING_OUT_OF_BOUNDS';
