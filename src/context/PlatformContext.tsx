@@ -182,7 +182,7 @@ function normalizeVenue(
     id: raw.id,
     name: raw.name || 'Approved Public Venue',
     locality: raw.locality || 'Gurugram',
-    address: raw.address || '',
+    address: raw.address || raw.locality || 'Public Commercial Venue',
     category: raw.category || 'Commercial Plaza',
     active: raw.active !== false,
     lat: raw.lat ?? null,
@@ -222,6 +222,21 @@ function parseAdminSubRole(value: unknown): AdminSubRole | null {
     return value;
   }
   return null;
+}
+
+function isStaffRole(value: unknown): value is
+  | 'ADMIN'
+  | 'SUPER_ADMIN'
+  | 'VERIFICATION_OFFICER'
+  | 'SAFETY_OFFICER'
+  | 'FINANCE_MANAGER' {
+  return (
+    value === 'ADMIN'
+    || value === 'SUPER_ADMIN'
+    || value === 'VERIFICATION_OFFICER'
+    || value === 'SAFETY_OFFICER'
+    || value === 'FINANCE_MANAGER'
+  );
 }
 
 interface PlatformContextValue {
@@ -445,6 +460,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const hydrationLockRef = useRef<{ token: string; promise: Promise<void> } | null>(null);
   const lastPartnerLookupRef = useRef<{ token: string; hasProfile: boolean } | null>(null);
   const partnerSignupInFlightRef = useRef<boolean>(false);
+  const publicCatalogInFlightRef = useRef<Promise<void> | null>(null);
 
   const runDeduplicatedHydration = useCallback(
     async (token: string | null, runner: () => Promise<void>): Promise<void> => {
@@ -750,109 +766,123 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Hydrate public catalog from /api/public/catalog when in live mode
   const refreshPublicCatalog = useCallback(async (): Promise<void> => {
     if (apiMode !== 'live') return;
-    const res = await apiRequest<{
-      venues?: Array<Partial<ApprovedVenue> & { id: string }>;
-      companions?: Array<Partial<Companion> & { id: string }>;
-      reviews?: Review[];
-      availability?: AvailabilitySlot[];
-      blockedDates?: BlockedDateRecord[];
-      cities?: Array<string | (Partial<CityConfig> & { name: string })>;
-      categories?: Array<string | (Partial<CategoryConfig> & { name: string })>;
-      activeCities?: string[];
-      activeCategories?: string[];
-      pricing?: {
-        defaultTravelFeeINR: number;
-        customerPlatformFeePct: number;
-        gstPct: number;
-      };
-      flags?: {
-        bookingsEnabled: boolean;
-        maintenanceMode: boolean;
-        rollbackFrozen: boolean;
-        rankingEnabled: boolean;
-      };
-    }>('/api/public/catalog');
+    if (publicCatalogInFlightRef.current) {
+      await publicCatalogInFlightRef.current;
+      return;
+    }
 
-    if (!res.ok) return;
+    const requestPromise = (async (): Promise<void> => {
+      try {
+        const res = await apiRequest<{
+          venues?: Array<Partial<ApprovedVenue> & { id: string }>;
+          companions?: Array<Partial<Companion> & { id: string }>;
+          reviews?: Review[];
+          availability?: AvailabilitySlot[];
+          blockedDates?: BlockedDateRecord[];
+          cities?: Array<string | (Partial<CityConfig> & { name: string })>;
+          categories?: Array<string | (Partial<CategoryConfig> & { name: string })>;
+          activeCities?: string[];
+          activeCategories?: string[];
+          pricing?: {
+            defaultTravelFeeINR: number;
+            customerPlatformFeePct: number;
+            gstPct: number;
+          };
+          flags?: {
+            bookingsEnabled: boolean;
+            maintenanceMode: boolean;
+            rollbackFrozen: boolean;
+            rankingEnabled: boolean;
+          };
+        }>('/api/public/catalog');
 
-    if (Array.isArray(res.data.venues)) {
-      setVenues(res.data.venues.map((v, idx) => normalizeVenue(v, idx)));
-    }
-    if (Array.isArray(res.data.companions)) {
-      const publicNormalized = res.data.companions.map((c, idx) =>
-        normalizeCompanion(c, idx, { app_metadata_role: 'PARTNER' })
-      );
-      setCompanions((prev) => {
-        const publicIds = new Set(publicNormalized.map((c) => c.id));
-        const extraOwn = prev.filter((c) => !publicIds.has(c.id));
-        return [...extraOwn, ...publicNormalized];
-      });
-    }
-    if (Array.isArray(res.data.reviews)) setReviews(res.data.reviews);
-    if (Array.isArray(res.data.availability)) setAvailability(res.data.availability);
-    if (Array.isArray(res.data.blockedDates)) setBlockedDates(res.data.blockedDates);
-    if (Array.isArray(res.data.cities) && res.data.cities.length > 0) {
-      setCities(
-        res.data.cities.map((city, idx) => ({
-          id: typeof city === 'string' ? `city-live-${idx + 1}` : city.id || `city-live-${idx + 1}`,
-          name: typeof city === 'string' ? city : city.name,
-          region: typeof city === 'string' ? 'Delhi NCR' : city.region || 'Delhi NCR',
-          active: typeof city === 'string' ? true : city.active !== false,
-        }))
-      );
-    } else if (Array.isArray(res.data.activeCities) && res.data.activeCities.length > 0) {
-      setCities(
-        res.data.activeCities.map((name, idx) => ({
-          id: `city-live-${idx + 1}`,
-          name,
-          region: 'Delhi NCR',
-          active: true,
-        }))
-      );
-    }
-    if (Array.isArray(res.data.categories) && res.data.categories.length > 0) {
-      setCategories(
-        res.data.categories.map((category, idx) => ({
-          id:
-            typeof category === 'string'
-              ? `cat-live-${idx + 1}`
-              : category.id || `cat-live-${idx + 1}`,
-          name: typeof category === 'string' ? category : category.name,
-          active: typeof category === 'string' ? true : category.active !== false,
-        }))
-      );
-    } else if (
-      Array.isArray(res.data.activeCategories) &&
-      res.data.activeCategories.length > 0
-    ) {
-      setCategories(
-        res.data.activeCategories.map((name, idx) => ({
-          id: `cat-live-${idx + 1}`,
-          name,
-          active: true,
-        }))
-      );
-    }
-    if (res.data.pricing) {
-      setGlobalConfig((prev) => ({
-        ...prev,
-        defaultTravelFeeINR: res.data.pricing!.defaultTravelFeeINR,
-        customerPlatformFeePct: res.data.pricing!.customerPlatformFeePct,
-        gstPct: res.data.pricing!.gstPct,
-      }));
-    }
-    if (res.data.flags) {
-      setGlobalConfig((prev) => ({
-        ...prev,
-        bookingsEnabled: res.data.flags!.bookingsEnabled,
-      }));
-      setPlatformFlags((prev) => ({
-        ...prev,
-        maintenanceMode: res.data.flags!.maintenanceMode,
-        rollbackFrozen: res.data.flags!.rollbackFrozen,
-        rankingVisibleInProduction: res.data.flags!.rankingEnabled,
-      }));
-    }
+        if (!res.ok) return;
+
+        if (Array.isArray(res.data.venues)) {
+          setVenues(res.data.venues.map((v, idx) => normalizeVenue(v, idx)));
+        }
+        if (Array.isArray(res.data.companions)) {
+          const publicNormalized = res.data.companions.map((c, idx) =>
+            normalizeCompanion(c, idx, { app_metadata_role: 'PARTNER' })
+          );
+          setCompanions((prev) => {
+            const publicIds = new Set(publicNormalized.map((c) => c.id));
+            const extraOwn = prev.filter((c) => !publicIds.has(c.id));
+            return [...extraOwn, ...publicNormalized];
+          });
+        }
+        if (Array.isArray(res.data.reviews)) setReviews(res.data.reviews);
+        if (Array.isArray(res.data.availability)) setAvailability(res.data.availability);
+        if (Array.isArray(res.data.blockedDates)) setBlockedDates(res.data.blockedDates);
+        if (Array.isArray(res.data.cities) && res.data.cities.length > 0) {
+          setCities(
+            res.data.cities.map((city, idx) => ({
+              id: typeof city === 'string' ? `city-live-${idx + 1}` : city.id || `city-live-${idx + 1}`,
+              name: typeof city === 'string' ? city : city.name,
+              region: typeof city === 'string' ? 'Delhi NCR' : city.region || 'Delhi NCR',
+              active: typeof city === 'string' ? true : city.active !== false,
+            }))
+          );
+        } else if (Array.isArray(res.data.activeCities) && res.data.activeCities.length > 0) {
+          setCities(
+            res.data.activeCities.map((name, idx) => ({
+              id: `city-live-${idx + 1}`,
+              name,
+              region: 'Delhi NCR',
+              active: true,
+            }))
+          );
+        }
+        if (Array.isArray(res.data.categories) && res.data.categories.length > 0) {
+          setCategories(
+            res.data.categories.map((category, idx) => ({
+              id:
+                typeof category === 'string'
+                  ? `cat-live-${idx + 1}`
+                  : category.id || `cat-live-${idx + 1}`,
+              name: typeof category === 'string' ? category : category.name,
+              active: typeof category === 'string' ? true : category.active !== false,
+            }))
+          );
+        } else if (
+          Array.isArray(res.data.activeCategories) &&
+          res.data.activeCategories.length > 0
+        ) {
+          setCategories(
+            res.data.activeCategories.map((name, idx) => ({
+              id: `cat-live-${idx + 1}`,
+              name,
+              active: true,
+            }))
+          );
+        }
+        if (res.data.pricing) {
+          setGlobalConfig((prev) => ({
+            ...prev,
+            defaultTravelFeeINR: res.data.pricing!.defaultTravelFeeINR,
+            customerPlatformFeePct: res.data.pricing!.customerPlatformFeePct,
+            gstPct: res.data.pricing!.gstPct,
+          }));
+        }
+        if (res.data.flags) {
+          setGlobalConfig((prev) => ({
+            ...prev,
+            bookingsEnabled: res.data.flags!.bookingsEnabled,
+          }));
+          setPlatformFlags((prev) => ({
+            ...prev,
+            maintenanceMode: res.data.flags!.maintenanceMode,
+            rollbackFrozen: res.data.flags!.rollbackFrozen,
+            rankingVisibleInProduction: res.data.flags!.rankingEnabled,
+          }));
+        }
+      } finally {
+        publicCatalogInFlightRef.current = null;
+      }
+    })();
+
+    publicCatalogInFlightRef.current = requestPromise;
+    await requestPromise;
   }, [apiMode]);
 
   useEffect(() => {
@@ -900,11 +930,14 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       await runDeduplicatedHydration(token, async () => {
         if (!active) return;
 
-        if (role === 'ADMIN') {
+        if (role === 'ADMIN' || isStaffRole(role) || isStaffRole(appMeta.admin_role)) {
           setCustomerSessionRaw(null);
           setPartnerSessionUserId(null);
           setAdminAuthenticated(true);
-          const sub = parseAdminSubRole(appMeta.admin_role);
+          const sub =
+            parseAdminSubRole(appMeta.admin_role)
+            || (typeof role === 'string' ? parseAdminSubRole(role) : null)
+            || (role === 'ADMIN' ? 'SUPER_ADMIN' : null);
           if (sub) setAdminSubRole(sub);
           setAuthHydrating(false);
           setAdminHydrating(true);
@@ -1876,6 +1909,17 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return false;
       }
 
+      const appMeta = (data.user.app_metadata || {}) as Record<string, unknown>;
+      if (appMeta.role === 'ADMIN' || isStaffRole(appMeta.role) || isStaffRole(appMeta.admin_role)) {
+        await sb.auth.signOut();
+        notify(
+          'error',
+          '403 Partner Login Forbidden',
+          'Admin and staff accounts must use the Admin Portal.'
+        );
+        return false;
+      }
+
       const token = data.session?.access_token ?? null;
       await runDeduplicatedHydration(token, async () => {
         const hasProfile = await hydratePartnerLive(data.user.id, token);
@@ -1891,11 +1935,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       if (!foundProfile) {
         notify(
-          'error',
-          '404 No Partner Profile',
-          'No companion application found for this account. Submit Partner Onboarding first.'
+          'info',
+          '202 Partner Onboarding Required',
+          'Authenticated, but no companion application exists. Complete Partner Onboarding.'
         );
-        return false;
+        setPartnerSessionUserId(data.user.id);
+        return true;
       }
 
       setPartnerSessionUserId(data.user.id);
@@ -1958,6 +2003,22 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const existingSession = (await sb.auth.getSession()).data.session;
       let accessToken = existingSession?.access_token ?? null;
       let userId = existingSession?.user?.id ?? null;
+
+      if (existingSession?.user) {
+        const existingMeta = (existingSession.user.app_metadata || {}) as Record<string, unknown>;
+        if (
+          existingMeta.role === 'ADMIN'
+          || isStaffRole(existingMeta.role)
+          || isStaffRole(existingMeta.admin_role)
+        ) {
+          notify(
+            'error',
+            '403 Partner Onboarding Forbidden',
+            'Admin and staff accounts cannot submit partner applications.'
+          );
+          return false;
+        }
+      }
 
       partnerSignupInFlightRef.current = true;
       try {
@@ -2453,7 +2514,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return false;
       }
       const meta = (data.user.app_metadata || {}) as Record<string, unknown>;
-      if (meta.role !== 'ADMIN') {
+      if (meta.role !== 'ADMIN' && !isStaffRole(meta.role) && !isStaffRole(meta.admin_role)) {
         hydrationLockRef.current = null;
         lastPartnerLookupRef.current = null;
         await sb.auth.signOut();
@@ -2461,7 +2522,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return false;
       }
       setAdminAuthenticated(true);
-      const sub = parseAdminSubRole(meta.admin_role);
+      const sub =
+        parseAdminSubRole(meta.admin_role)
+        || (typeof meta.role === 'string' ? parseAdminSubRole(meta.role) : null)
+        || (meta.role === 'ADMIN' ? 'SUPER_ADMIN' : null);
       if (sub) setAdminSubRole(sub);
       const token = data.session?.access_token ?? null;
       await runDeduplicatedHydration(token, async () => {

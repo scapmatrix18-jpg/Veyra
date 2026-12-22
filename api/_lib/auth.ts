@@ -253,6 +253,21 @@ export async function loadRuntimeSettings(): Promise<PlatformRuntimeSettings> {
     .filter((item) => item && item.active === true && typeof item.name === 'string')
     .map((item) => String(item.name));
 
+  const weights = rc.weights;
+  let weightsSumTo100 = false;
+  if (weights && typeof weights === 'object' && !Array.isArray(weights)) {
+    const weightMap = weights as Record<string, unknown>;
+    const weightValues = ['rating', 'completion', 'responseSpeed', 'safety', 'profile'].map(
+      (key) => weightMap[key]
+    );
+    weightsSumTo100 =
+      weightValues.every((value) => typeof value === 'number' && Number.isFinite(value))
+      && weightValues.reduce<number>(
+        (sum, value) => sum + (typeof value === 'number' ? value : 0),
+        0
+      ) === 100;
+  }
+
   const tiers = (pg.tiers && typeof pg.tiers === 'object' ? pg.tiers : {}) as Record<
     string,
     { minHourlyINR: number; maxHourlyINR: number }
@@ -275,7 +290,13 @@ export async function loadRuntimeSettings(): Promise<PlatformRuntimeSettings> {
     activeCities,
     activeCategories,
     pricingGuardrails: tiers,
-    rankingEnabled: rc.enabled === true && pf.rankingVisibleInProduction === true,
+    rankingEnabled:
+      rc.enabled === true
+      && rc.approvalStatus === 'APPROVED'
+      && pf.rankingVisibleInProduction === true
+      && rc.weights !== null
+      && typeof rc.weights === 'object'
+      && weightsSumTo100,
   };
 }
 

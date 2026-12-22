@@ -23,8 +23,8 @@ npm run dev         # local preview (set VITE_API_MODE=demo for offline mock mod
 ```
 
 ## Manual Production Handover (BLOCKED BY CONFIGURATION)
-1. Rotate previously chat-exposed `SUPABASE_SECRET_KEY` in Supabase and paste into Vercel.
-2. Set all variables from `.env.example` inside Vercel (never commit `.env`).
+1. Rotate the legacy Supabase secret key in Supabase, then configure `SUPABASE_SERVICE_ROLE_KEY` in Vercel.
+2. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` for server routes, plus `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for the browser.
 3. Provision your initial `SUPER_ADMIN` in Supabase Auth with `app_metadata: {"role":"ADMIN","admin_role":"SUPER_ADMIN"}`.
 4. Update `public/contact.html` with real legal entity, Delhi NCR registered street address + PIN, support phone/email, and Grievance Redressal Officer email.
 5. Create `kyc-documents` (`public = false`) and `companion-photos` buckets in Supabase Storage.

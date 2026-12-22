@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { LogOut, MessageSquare } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
 import { DAY_NAMES, formatINR } from '../../services/pricing';
@@ -24,7 +24,7 @@ function useCurrentApprovedPartner() {
 export const PartnerDashboardPage: React.FC = () => {
   const { bookings, payouts, togglePartnerBookable } = usePlatform();
   const { partner, isApproved } = useCurrentApprovedPartner();
-  if (!partner) return null;
+  if (!partner) return <Navigate to="/partner/register" replace />;
   if (!isApproved) return <PartnerUnderReviewGate partner={partner} />;
 
   const myBookings = bookings.filter((b) => b.companion_id === partner.id);

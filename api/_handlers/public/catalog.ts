@@ -24,7 +24,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       await Promise.all([
       supabase
         .from('approved_venues')
-        .select('id, name, locality, address, category, active, lat, lng, geofence_radius_m')
+        .select('id, name, locality, category, active')
         .eq('active', true),
       supabase
         .from('companion_profiles')
@@ -51,12 +51,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     const categories = settings.activeCategories;
 
     const cityFilterActive = cities.length > 0;
+    const normalizedCities = cities.map((city) => String(city).trim().toLowerCase()).filter(Boolean);
     const venues = (venuesRes.data || []).filter((v) =>
-      cityFilterActive ? cities.includes(String(v.locality)) : true
+      cityFilterActive
+        ? normalizedCities.includes(String(v.locality).trim().toLowerCase())
+        : true
     );
-    const companions = (companionsRes.data || []).filter((c) =>
-      cityFilterActive ? cities.includes(String(c.locality)) : true
-    );
+    const companions = (companionsRes.data || []).filter((c) => {
+      if (!cityFilterActive) return true;
+
+      const locality = String(c.locality || '').trim().toLowerCase();
+      if (locality && normalizedCities.includes(locality)) return true;
+
+      const areas = Array.isArray(c.secondary_areas) ? c.secondary_areas : [];
+      return areas.some((area) =>
+        typeof area === 'string'
+        && normalizedCities.includes(area.trim().toLowerCase())
+      );
+    });
 
     res.status(200).json({
       venues,

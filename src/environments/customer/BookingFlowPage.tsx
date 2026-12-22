@@ -191,7 +191,7 @@ export const BookingFlowPage: React.FC = () => {
                       {v.locality}
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#B8AEBF] mt-1">{v.address}</p>
+                  <p className="text-[11px] text-[#B8AEBF] mt-1">{v.address || v.locality}</p>
                 </button>
               ))}
             </div>
