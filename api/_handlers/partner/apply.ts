@@ -65,12 +65,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   const supabase = getSupabaseAdmin();
   const { data: existing } = await supabase
     .from('companion_profiles')
-    .select('id, status')
+    .select(
+      'id, auth_user_id, slug, name, age_group, gender, locality, secondary_areas, tier, hourly_rate_paise, languages, activities, bio, boundaries, id_verified, interview_passed, is_bookable, status, avatar_initials, avatar_bg'
+    )
     .eq('auth_user_id', actor.id)
     .maybeSingle();
 
   if (existing) {
-    res.status(409).json({ code: 'APPLICATION_EXISTS', error: 'A companion profile already exists for this Auth UUID.' });
+    res.status(200).json({ application: existing });
     return;
   }
 

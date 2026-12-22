@@ -37,7 +37,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
 
   const supabase = getSupabaseAdmin();
-  let verifiedBookingRef = 'GENERAL';
+  let verifiedBookingRef: string | null = null;
 
   if (isNonEmptyString(body.bookingId, 3, 80) && body.bookingId !== 'GENERAL') {
     const { data: bk } = await supabase

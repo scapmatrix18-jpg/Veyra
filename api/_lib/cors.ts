@@ -36,7 +36,11 @@ function getAllowedOrigins(req: VercelRequest): Set<string> {
   };
 
   STATIC_ORIGINS.forEach(add);
-  (process.env.APP_ORIGIN || '').split(',').forEach(add);
+  (process.env.APP_ORIGIN || '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .forEach(add);
   add(process.env.VERCEL_URL);
   add(process.env.VERCEL_BRANCH_URL);
   add(process.env.VERCEL_PROJECT_PRODUCTION_URL);

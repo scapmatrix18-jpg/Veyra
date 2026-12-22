@@ -66,13 +66,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     return;
   }
 
-  await supabase.from('verification_documents').insert({
+  const { error: insertError } = await supabase.from('verification_documents').insert({
     id: docId,
     companion_id: comp.id,
     doc_type: body.docType,
     storage_path: storagePath,
     review_status: 'PENDING',
   });
+  if (insertError) {
+    res.status(500).json({
+      code: 'VERIFICATION_DOCUMENT_LINK_FAILED',
+      error: 'Document row could not be linked to the partner profile.',
+    });
+    return;
+  }
 
   await writeAuditLog({
     actor: actor.email || actor.id,

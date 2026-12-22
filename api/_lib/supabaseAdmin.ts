@@ -18,19 +18,13 @@ export function resolveSupabaseAdminEnv(): {
   keySource: string | null;
 } {
   const fromSupabaseUrl = process.env.SUPABASE_URL?.trim();
-  const fromViteUrl = process.env.VITE_SUPABASE_URL?.trim();
   const fromServiceRole = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  const fromSecret = process.env.SUPABASE_SECRET_KEY?.trim();
 
   return {
-    url: fromSupabaseUrl || fromViteUrl || undefined,
-    serviceKey: fromServiceRole || fromSecret || undefined,
-    urlSource: fromSupabaseUrl ? 'SUPABASE_URL' : fromViteUrl ? 'VITE_SUPABASE_URL' : null,
-    keySource: fromServiceRole
-      ? 'SUPABASE_SERVICE_ROLE_KEY'
-      : fromSecret
-        ? 'SUPABASE_SECRET_KEY'
-        : null,
+    url: fromSupabaseUrl || undefined,
+    serviceKey: fromServiceRole || undefined,
+    urlSource: fromSupabaseUrl ? 'SUPABASE_URL' : null,
+    keySource: fromServiceRole ? 'SUPABASE_SERVICE_ROLE_KEY' : null,
   };
 }
 
@@ -39,8 +33,8 @@ export function getSupabaseAdmin(): SupabaseClient {
 
   const { url, serviceKey } = resolveSupabaseAdminEnv();
   const missing: string[] = [];
-  if (!url) missing.push('SUPABASE_URL (or VITE_SUPABASE_URL)');
-  if (!serviceKey) missing.push('SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_SECRET_KEY)');
+  if (!url) missing.push('SUPABASE_URL');
+  if (!serviceKey) missing.push('SUPABASE_SERVICE_ROLE_KEY');
 
   if (missing.length > 0) {
     const message = `Supabase admin client cannot start. Missing environment variable(s): ${missing.join(
