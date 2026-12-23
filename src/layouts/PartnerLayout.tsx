@@ -6,17 +6,15 @@ import {
   DollarSign,
   LayoutDashboard,
   Settings,
-  Snowflake,
   Wallet,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { VeryaLogo } from '../design-system/VeryaLogo';
 import { FloatingDock, type DockNavItem } from '../design-system/FloatingDock';
+import { VibeSwitcherPill } from '../components/ambient/VibeSwitcherPill';
 
 export const PartnerLayout: React.FC = () => {
   const {
-    ambientMotion,
-    setAmbientMotion,
     partnerSessionUserId,
     companions,
     bookings,
@@ -63,18 +61,7 @@ export const PartnerLayout: React.FC = () => {
           </Link>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setAmbientMotion((prev) => !prev)}
-              aria-label="Toggle Spring Snow and Petals"
-              className={`w-10 h-10 rounded-full border flex items-center justify-center ${
-                ambientMotion
-                  ? 'bg-pink-300/15 border-[#FF7EB6]/50 text-[#FF7EB6]'
-                  : 'bg-white/[0.05] border-white/10 text-[#B8AEBF]'
-              }`}
-            >
-              <Snowflake className="w-4 h-4" />
-            </button>
+            <VibeSwitcherPill />
             <Link
               to="/partner/login"
               className="h-10 px-3.5 rounded-full bg-white/[0.06] border border-pink-200/20 text-xs font-bold text-[#F8FAFC] flex items-center"

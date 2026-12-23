@@ -1,7 +1,8 @@
 import React from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { PlatformProvider, usePlatform } from './context/PlatformContext';
-import { AmbientBlossomSnowLayer } from './design-system/AmbientBlossomSnowLayer';
+import { AmbientVibeProvider } from './context/AmbientVibeContext';
+import { AmbientVibeCanvas } from './components/ambient/AmbientVibeCanvas';
 import { AdminGuard, CustomerGuard, PartnerGuard } from './auth/RouteGuards';
 import { CustomerLayout } from './layouts/CustomerLayout';
 import { PartnerLayout } from './layouts/PartnerLayout';
@@ -40,8 +41,8 @@ const AppRoutesShell: React.FC = () => {
   const { ambientMotion, toast } = usePlatform();
 
   return (
-    <div className="min-h-screen bg-[#09070D] text-[#F8FAFC] relative selection:bg-[#FF7EB6] selection:text-[#09070D]">
-      <AmbientBlossomSnowLayer enabled={ambientMotion} />
+    <div className="ambient-vibe-app min-h-screen text-[#F8FAFC] relative selection:bg-[#FF7EB6] selection:text-[#09070D]">
+      <AmbientVibeCanvas enabled={ambientMotion} />
 
       <div className="relative z-10">
         <Routes>
@@ -361,7 +362,9 @@ const AppRoutesShell: React.FC = () => {
 export default function App() {
   return (
     <PlatformProvider>
-      <AppRoutesShell />
+      <AmbientVibeProvider>
+        <AppRoutesShell />
+      </AmbientVibeProvider>
     </PlatformProvider>
   );
 }

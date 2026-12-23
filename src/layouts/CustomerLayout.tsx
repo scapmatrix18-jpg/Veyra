@@ -1,14 +1,13 @@
 import React from 'react';
 import { Link, Outlet } from 'react-router-dom';
-import { Calendar, Compass, Home, Shield, Snowflake, User, UserCheck } from 'lucide-react';
+import { Calendar, Compass, Home, Shield, User, UserCheck } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { VeryaLogo } from '../design-system/VeryaLogo';
 import { FloatingDock, type DockNavItem } from '../design-system/FloatingDock';
+import { VibeSwitcherPill } from '../components/ambient/VibeSwitcherPill';
 
 export const CustomerLayout: React.FC = () => {
   const {
-    ambientMotion,
-    setAmbientMotion,
     lang,
     setLang,
     customerSession,
@@ -66,19 +65,7 @@ export const CustomerLayout: React.FC = () => {
               {lang === 'EN' ? 'हिन्दी' : 'EN'}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setAmbientMotion((prev) => !prev)}
-              aria-label="Toggle Spring Snow and Petals"
-              title="Toggle Spring Snow & Petals"
-              className={`w-10 h-10 rounded-full border flex items-center justify-center transition-all ${
-                ambientMotion
-                  ? 'bg-pink-300/15 border-[#FF7EB6]/50 text-[#FF7EB6] shadow-[0_0_14px_rgba(255,126,182,0.28)]'
-                  : 'bg-white/[0.05] border-white/10 text-[#B8AEBF]'
-              }`}
-            >
-              <Snowflake className="w-4 h-4" />
-            </button>
+            <VibeSwitcherPill />
 
             {customerSession ? (
               <Link

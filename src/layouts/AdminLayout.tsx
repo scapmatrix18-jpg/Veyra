@@ -6,20 +6,18 @@ import {
   LayoutDashboard,
   Link2,
   Sliders,
-  Snowflake,
   Users,
   Wallet,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { VeryaLogo } from '../design-system/VeryaLogo';
 import { FloatingDock, type DockNavItem } from '../design-system/FloatingDock';
+import { VibeSwitcherPill } from '../components/ambient/VibeSwitcherPill';
 import type { AdminSubRole } from '../types/domain';
 
 export const AdminLayout: React.FC = () => {
   const {
     apiMode,
-    ambientMotion,
-    setAmbientMotion,
     adminAuthenticated,
     adminSubRole,
     setAdminSubRole,
@@ -66,18 +64,7 @@ export const AdminLayout: React.FC = () => {
           </Link>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setAmbientMotion((prev) => !prev)}
-              aria-label="Toggle Spring Snow and Petals"
-              className={`w-10 h-10 rounded-full border flex items-center justify-center ${
-                ambientMotion
-                  ? 'bg-pink-300/15 border-[#FF7EB6]/50 text-[#FF7EB6]'
-                  : 'bg-white/[0.05] border-white/10 text-[#B8AEBF]'
-              }`}
-            >
-              <Snowflake className="w-4 h-4" />
-            </button>
+            <VibeSwitcherPill />
             {apiMode === 'demo' ? (
               <select
                 value={adminSubRole}
