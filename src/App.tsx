@@ -38,11 +38,11 @@ import {
 } from './environments/admin/AdminPages';
 
 const AppRoutesShell: React.FC = () => {
-  const { ambientMotion, toast } = usePlatform();
+  const { toast } = usePlatform();
 
   return (
     <div className="ambient-vibe-app min-h-screen text-[#F8FAFC] relative selection:bg-[#FF7EB6] selection:text-[#09070D]">
-      <AmbientVibeCanvas enabled={ambientMotion} />
+      <AmbientVibeCanvas enabled />
 
       <div className="relative z-10">
         <Routes>

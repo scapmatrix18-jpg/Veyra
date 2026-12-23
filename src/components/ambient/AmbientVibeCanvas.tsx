@@ -32,16 +32,14 @@ function phaseFor(mode: string, elapsed: number): { sakura: number; snow: number
   if (mode === 'sakura') return { sakura: 1, snow: 0, phase: 'sakura' };
   if (mode === 'snow') return { sakura: 0, snow: 1, phase: 'snow' };
   const time = (elapsed / 1000) % CYCLE_SECONDS;
-  if (time < BLEND_SECONDS) {
-    const progress = ease(time / BLEND_SECONDS);
-    return { sakura: progress, snow: 1 - progress, phase: 'blend' };
-  }
   if (time < BLEND_START) return { sakura: 1, snow: 0, phase: 'sakura' };
   if (time < BLEND_START + BLEND_SECONDS) {
     const progress = ease((time - BLEND_START) / BLEND_SECONDS);
     return { sakura: 1 - progress, snow: progress, phase: 'blend' };
   }
-  return { sakura: 0, snow: 1, phase: 'snow' };
+  if (time < 70) return { sakura: 0, snow: 1, phase: 'snow' };
+  const progress = ease((time - 70) / BLEND_SECONDS);
+  return { sakura: progress, snow: 1 - progress, phase: 'blend' };
 }
 
 function makeParticles(count: number): Particle[] {

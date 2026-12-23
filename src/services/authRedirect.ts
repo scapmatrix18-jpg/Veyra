@@ -12,10 +12,14 @@ export function getCanonicalAuthRedirectUrl(path: string): string {
 
   const productionHostname = new URL(PRODUCTION_ORIGIN).hostname;
   const isVercelPreview = hostname.endsWith('.vercel.app') && hostname !== productionHostname;
-  const canonicalOrigin = configuredOrigin
-    ? new URL(configuredOrigin).origin
-    : isVercelPreview
-      ? PRODUCTION_ORIGIN
-      : origin;
+  let configuredCanonicalOrigin: string | null = null;
+  if (configuredOrigin) {
+    try {
+      configuredCanonicalOrigin = new URL(configuredOrigin).origin;
+    } catch {
+      configuredCanonicalOrigin = null;
+    }
+  }
+  const canonicalOrigin = configuredCanonicalOrigin || (isVercelPreview ? PRODUCTION_ORIGIN : origin);
   return new URL(pathname, canonicalOrigin).toString();
 }

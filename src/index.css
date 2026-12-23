@@ -69,7 +69,7 @@
   --veyra-accent-glow: transparent;
 }
 
-:root[data-admin='true'] {
+:root[data-admin='true']:not([data-vibe='off']) {
   --veyra-aura-primary: rgba(147, 197, 253, 0.025);
   --veyra-aura-secondary: rgba(255, 200, 221, 0.02);
   --veyra-accent-glow: rgba(147, 197, 253, 0.035);
