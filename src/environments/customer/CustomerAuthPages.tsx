@@ -2,7 +2,11 @@ import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { usePlatform } from '../../context/PlatformContext';
 import { BlossomButton } from '../../design-system/BlossomButton';
-import { ForgotPasswordForm } from '../../components/auth/PasswordRecovery';
+import {
+  ForgotPasswordForm,
+  OtpVerificationForm,
+} from '../../components/auth/PasswordRecovery';
+import { getBrowserSupabase } from '../../services/supabaseClient';
 
 export const CustomerAuthPages: React.FC = () => {
   const location = useLocation();
@@ -13,6 +17,7 @@ export const CustomerAuthPages: React.FC = () => {
   const [showForgotPassword, setShowForgotPassword] = useState(
     Boolean((location.state as { showForgotPassword?: boolean } | null)?.showForgotPassword)
   );
+  const [showSignupVerification, setShowSignupVerification] = useState(false);
   const [email, setEmail] = useState<string>(
     apiMode === 'demo' ? 'devansh.preview@example.invalid' : ''
   );
@@ -54,6 +59,46 @@ export const CustomerAuthPages: React.FC = () => {
           lang={lang}
           onBack={() => setShowForgotPassword(false)}
         />
+      ) : isRegister && showSignupVerification ? (
+        <div className="space-y-4">
+          <p className="text-xs leading-relaxed text-[#B8AEBF]">
+            A verification code was sent to your email. Enter it to activate your customer account.
+          </p>
+          <OtpVerificationForm
+            email={email}
+            type="signup"
+            initialCooldown
+            emailEditable
+            onEmailChange={setEmail}
+            onVerify={async (targetEmail, token) => {
+              const supabase = getBrowserSupabase();
+              if (!supabase) throw new Error('Auth is not configured.');
+              const { error } = await supabase.auth.verifyOtp({
+                email: targetEmail,
+                token,
+                type: 'signup',
+              });
+              if (error) throw error;
+              navigate('/');
+            }}
+            onResend={async (targetEmail) => {
+              const supabase = getBrowserSupabase();
+              if (!supabase) throw new Error('Auth is not configured.');
+              const { error } = await supabase.auth.resend({
+                type: 'signup',
+                email: targetEmail,
+              });
+              if (error) throw error;
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setShowSignupVerification(false)}
+            className="auth-recovery-link"
+          >
+            Back to registration
+          </button>
+        </div>
       ) : !isRegister ? (
         <form
           onSubmit={async (e) => {
@@ -117,7 +162,11 @@ export const CustomerAuthPages: React.FC = () => {
               password,
               ageConfirmed,
             });
-            if (ok) navigate('/');
+            if (ok === 'verification_required') {
+              setShowSignupVerification(true);
+            } else if (ok) {
+              navigate('/');
+            }
           }}
           className="space-y-3"
         >

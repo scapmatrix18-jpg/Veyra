@@ -3,7 +3,11 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { usePlatform } from '../../context/PlatformContext';
 import type { CompanionTier } from '../../types/domain';
 import { BlossomButton } from '../../design-system/BlossomButton';
-import { ForgotPasswordForm } from '../../components/auth/PasswordRecovery';
+import {
+  ForgotPasswordForm,
+  OtpVerificationForm,
+} from '../../components/auth/PasswordRecovery';
+import { getBrowserSupabase } from '../../services/supabaseClient';
 
 const FALLBACK_CITIES: readonly string[] = [
   'Gurugram',
@@ -28,7 +32,11 @@ export const PartnerAuthPages: React.FC = () => {
   const [showForgotPassword, setShowForgotPassword] = useState(
     Boolean((location.state as { showForgotPassword?: boolean } | null)?.showForgotPassword)
   );
-  const [email, setEmail] = useState<string>('');
+  const [showSignupVerification, setShowSignupVerification] = useState(false);
+  const [showExistingVerification, setShowExistingVerification] = useState(false);
+  const [email, setEmail] = useState<string>(
+    (location.state as { email?: string } | null)?.email || ''
+  );
   const [password, setPassword] = useState<string>('');
   const [name, setName] = useState<string>('');
   const [locality, setLocality] = useState<string>('Gurugram');
@@ -65,11 +73,64 @@ export const PartnerAuthPages: React.FC = () => {
         </button>
       </div>
 
-      {isRegister ? (
+      {isRegister && showSignupVerification ? (
+        <div className="space-y-4">
+          <p className="text-xs leading-relaxed text-[#B8AEBF]">
+            Verify your email code to continue directly to Partner Onboarding.
+          </p>
+          <OtpVerificationForm
+            email={email}
+            type="signup"
+            initialCooldown
+            emailEditable
+            onEmailChange={setEmail}
+            verifyLabel="Verify & continue onboarding"
+            onVerify={async (targetEmail, token) => {
+              const supabase = getBrowserSupabase();
+              if (!supabase) throw new Error('Auth is not configured.');
+              const { error } = await supabase.auth.verifyOtp({
+                email: targetEmail,
+                token,
+                type: 'signup',
+              });
+              if (error) throw error;
+              const applied = await applyAsPartner({
+                name,
+                locality,
+                tier,
+                hourlyRateINR: Number(rate),
+                bio,
+                email: targetEmail,
+              });
+              if (applied === true) {
+                navigate('/partner/dashboard');
+              } else {
+                setShowSignupVerification(false);
+              }
+            }}
+            onResend={async (targetEmail) => {
+              const supabase = getBrowserSupabase();
+              if (!supabase) throw new Error('Auth is not configured.');
+              const { error } = await supabase.auth.resend({
+                type: 'signup',
+                email: targetEmail,
+              });
+              if (error) throw error;
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setShowSignupVerification(false)}
+            className="auth-recovery-link"
+          >
+            Back to onboarding form
+          </button>
+        </div>
+      ) : isRegister ? (
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            const ok = await applyAsPartner({
+            const result = await applyAsPartner({
               name,
               locality,
               tier,
@@ -78,7 +139,8 @@ export const PartnerAuthPages: React.FC = () => {
               email: apiMode === 'live' ? email : undefined,
               password: apiMode === 'live' ? password : undefined,
             });
-            if (ok) navigate('/partner/dashboard');
+            if (result === 'verification_required') setShowSignupVerification(true);
+            else if (result) navigate('/partner/dashboard');
           }}
           className="space-y-3"
         >
@@ -152,6 +214,45 @@ export const PartnerAuthPages: React.FC = () => {
         </form>
       ) : showForgotPassword ? (
         <ForgotPasswordForm portal="partner" onBack={() => setShowForgotPassword(false)} />
+      ) : showExistingVerification ? (
+        <div className="space-y-4">
+          <p className="text-xs leading-relaxed text-[#B8AEBF]">
+            Verify the email you used during partner registration. After verification, continue your application.
+          </p>
+          <OtpVerificationForm
+            email={email}
+            type="signup"
+            emailEditable
+            onEmailChange={setEmail}
+            onVerify={async (targetEmail, token) => {
+              const supabase = getBrowserSupabase();
+              if (!supabase) throw new Error('Auth is not configured.');
+              const { error } = await supabase.auth.verifyOtp({
+                email: targetEmail,
+                token,
+                type: 'signup',
+              });
+              if (error) throw error;
+              navigate('/partner/register', { replace: true, state: { email: targetEmail } });
+            }}
+            onResend={async (targetEmail) => {
+              const supabase = getBrowserSupabase();
+              if (!supabase) throw new Error('Auth is not configured.');
+              const { error } = await supabase.auth.resend({
+                type: 'signup',
+                email: targetEmail,
+              });
+              if (error) throw error;
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setShowExistingVerification(false)}
+            className="auth-recovery-link"
+          >
+            Back to partner sign in
+          </button>
+        </div>
       ) : apiMode === 'live' ? (
         <form
           onSubmit={async (e) => {
@@ -186,6 +287,13 @@ export const PartnerAuthPages: React.FC = () => {
             className="auth-recovery-link w-full"
           >
             Forgot Password?
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowExistingVerification(true)}
+            className="auth-recovery-link w-full"
+          >
+            Verify existing unconfirmed email
           </button>
         </form>
       ) : (
