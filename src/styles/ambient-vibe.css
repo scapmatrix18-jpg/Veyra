@@ -1,0 +1,32 @@
+.ambient-vibe-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.ambient-vibe-switcher {
+  border-color: var(--veyra-glass-border);
+  background: rgba(20, 16, 27, 0.82);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 0 18px var(--veyra-accent-glow);
+}
+
+.ambient-vibe-switcher select {
+  color-scheme: dark;
+}
+
+.ambient-vibe-switcher:focus-within {
+  outline: 2px solid #ffc8dd;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-vibe-app,
+  :root {
+    transition: none;
+  }
+}

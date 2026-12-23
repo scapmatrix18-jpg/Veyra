@@ -1,7 +1,9 @@
 import React from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { PlatformProvider, usePlatform } from './context/PlatformContext';
-import { AmbientBlossomSnowLayer } from './design-system/AmbientBlossomSnowLayer';
+import { AmbientVibeProvider } from './context/AmbientVibeContext';
+import { AmbientVibeCanvas } from './components/ambient/AmbientVibeCanvas';
+import { ResetPasswordPage } from './components/auth/PasswordRecovery';
 import { AdminGuard, CustomerGuard, PartnerGuard } from './auth/RouteGuards';
 import { CustomerLayout } from './layouts/CustomerLayout';
 import { PartnerLayout } from './layouts/PartnerLayout';
@@ -37,11 +39,11 @@ import {
 } from './environments/admin/AdminPages';
 
 const AppRoutesShell: React.FC = () => {
-  const { ambientMotion, toast } = usePlatform();
+  const { toast } = usePlatform();
 
   return (
-    <div className="min-h-screen bg-[#09070D] text-[#F8FAFC] relative selection:bg-[#FF7EB6] selection:text-[#09070D]">
-      <AmbientBlossomSnowLayer enabled={ambientMotion} />
+    <div className="ambient-vibe-app min-h-screen text-[#F8FAFC] relative selection:bg-[#FF7EB6] selection:text-[#09070D]">
+      <AmbientVibeCanvas enabled />
 
       <div className="relative z-10">
         <Routes>
@@ -52,6 +54,7 @@ const AppRoutesShell: React.FC = () => {
             <Route path="/companions/:slug" element={<CompanionProfilePage />} />
             <Route path="/rankings" element={<CustomerRankingsPage />} />
             <Route path="/login" element={<CustomerAuthPages />} />
+            <Route path="/reset-password" element={<ResetPasswordPage portal="customer" />} />
             <Route path="/register" element={<CustomerAuthPages />} />
             <Route path="/support" element={<CustomerSupportPage />} />
             <Route
@@ -108,6 +111,7 @@ const AppRoutesShell: React.FC = () => {
           <Route path="/partner" element={<PartnerLayout />}>
             <Route index element={<Navigate to="/partner/dashboard" replace />} />
             <Route path="login" element={<PartnerAuthPages />} />
+            <Route path="reset-password" element={<ResetPasswordPage portal="partner" />} />
             <Route path="register" element={<PartnerAuthPages />} />
             <Route
               path="dashboard"
@@ -203,6 +207,7 @@ const AppRoutesShell: React.FC = () => {
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<Navigate to="/admin/dashboard" replace />} />
             <Route path="login" element={<AdminLoginPage />} />
+            <Route path="reset-password" element={<ResetPasswordPage portal="admin" />} />
             <Route
               path="dashboard"
               element={
@@ -361,7 +366,9 @@ const AppRoutesShell: React.FC = () => {
 export default function App() {
   return (
     <PlatformProvider>
-      <AppRoutesShell />
+      <AmbientVibeProvider>
+        <AppRoutesShell />
+      </AmbientVibeProvider>
     </PlatformProvider>
   );
 }

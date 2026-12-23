@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import type { Session } from '@supabase/supabase-js';
+import { getCanonicalAuthRedirectUrl } from '../services/authRedirect';
 import {
   SEED_AUDIT_LOGS,
   SEED_AVAILABILITY,
@@ -1158,6 +1159,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             phone: params.phone.trim(),
             age_verified: true,
           },
+          emailRedirectTo: getCanonicalAuthRedirectUrl('/login'),
         },
       });
       if (error || !data.user) {
@@ -2041,6 +2043,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               data: {
                 full_name: params.name.trim(),
               },
+              emailRedirectTo: getCanonicalAuthRedirectUrl('/partner/login'),
             },
           });
 

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { usePlatform } from '../../context/PlatformContext';
 import type { CompanionTier } from '../../types/domain';
 import { BlossomButton } from '../../design-system/BlossomButton';
+import { ForgotPasswordForm } from '../../components/auth/PasswordRecovery';
 
 const FALLBACK_CITIES: readonly string[] = [
   'Gurugram',
@@ -24,6 +25,9 @@ export const PartnerAuthPages: React.FC = () => {
   } = usePlatform();
 
   const isRegister = location.pathname === '/partner/register';
+  const [showForgotPassword, setShowForgotPassword] = useState(
+    Boolean((location.state as { showForgotPassword?: boolean } | null)?.showForgotPassword)
+  );
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [name, setName] = useState<string>('');
@@ -146,6 +150,8 @@ export const PartnerAuthPages: React.FC = () => {
             Submit Partner Application
           </BlossomButton>
         </form>
+      ) : showForgotPassword ? (
+        <ForgotPasswordForm portal="partner" onBack={() => setShowForgotPassword(false)} />
       ) : apiMode === 'live' ? (
         <form
           onSubmit={async (e) => {
@@ -174,31 +180,47 @@ export const PartnerAuthPages: React.FC = () => {
           <BlossomButton type="submit" className="w-full">
             Sign In to Partner Portal
           </BlossomButton>
+          <button
+            type="button"
+            onClick={() => setShowForgotPassword(true)}
+            className="auth-recovery-link w-full"
+          >
+            Forgot Password?
+          </button>
         </form>
       ) : (
-        <div className="space-y-2.5">
-          <p className="text-xs text-[#B8AEBF]">Select a verified Partner Auth UUID:</p>
-          {companions.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={async () => {
-                const ok = await loginPartner(c.auth_user_id || '');
-                if (ok) navigate('/partner/dashboard');
-              }}
-              className="w-full p-3.5 rounded-2xl bg-[#09070D]/80 border border-pink-200/15 flex items-center justify-between text-left hover:border-[#FF7EB6]"
-            >
-              <div>
-                <p className="text-xs font-bold text-[#F8FAFC]">{c.name}</p>
-                <p className="text-[11px] font-mono text-[#B8AEBF]">
-                  {c.auth_user_id || 'UNLINKED (NULL UUID)'} • role={c.app_metadata_role}
-                </p>
-              </div>
-              <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-pink-300/15 text-[#FFB3D1]">
-                {c.status}
-              </span>
-            </button>
-          ))}
+        <div className="space-y-3">
+          <div className="space-y-2.5">
+            <p className="text-xs text-[#B8AEBF]">Select a verified Partner Auth UUID:</p>
+            {companions.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={async () => {
+                  const ok = await loginPartner(c.auth_user_id || '');
+                  if (ok) navigate('/partner/dashboard');
+                }}
+                className="w-full p-3.5 rounded-2xl bg-[#09070D]/80 border border-pink-200/15 flex items-center justify-between text-left hover:border-[#FF7EB6]"
+              >
+                <div>
+                  <p className="text-xs font-bold text-[#F8FAFC]">{c.name}</p>
+                  <p className="text-[11px] font-mono text-[#B8AEBF]">
+                    {c.auth_user_id || 'UNLINKED (NULL UUID)'} • role={c.app_metadata_role}
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-pink-300/15 text-[#FFB3D1]">
+                  {c.status}
+                </span>
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowForgotPassword(true)}
+            className="auth-recovery-link w-full"
+          >
+            Forgot Password?
+          </button>
         </div>
       )}
     </section>
