@@ -11,31 +11,15 @@ These static HTML references use Supabase Auth's Go template variables. Paste ea
 | `05-reset-password.html` | Reset Password |
 | `06-reauthentication.html` | Reauthentication |
 
-## URL Configuration
+## OTP Configuration
 
-At **Authentication → URL Configuration**, set:
+For project `ejmxmksekvgiineiyvgf`, open **Authentication → Sign In / Providers → Email** and review:
 
-- **Site URL:** `https://veyra-vert-pi.vercel.app`
-- **Redirect URLs:**
-  - `https://veyra-vert-pi.vercel.app/login`
-  - `https://veyra-vert-pi.vercel.app/partner/login`
-  - `https://veyra-vert-pi.vercel.app/admin/login`
-  - `https://veyra-vert-pi.vercel.app/reset-password`
-  - `https://veyra-vert-pi.vercel.app/partner/reset-password`
-  - `https://veyra-vert-pi.vercel.app/admin/reset-password`
-  - `http://localhost:5173/login`
-  - `http://localhost:5173/partner/login`
-  - `http://localhost:5173/admin/login`
-  - `http://localhost:5173/reset-password`
-  - `http://localhost:5173/partner/reset-password`
-  - `http://localhost:5173/admin/reset-password`
-  - `http://127.0.0.1:5173/login`
-  - `http://127.0.0.1:5173/partner/login`
-  - `http://127.0.0.1:5173/admin/login`
-  - `http://127.0.0.1:5173/reset-password`
-  - `http://127.0.0.1:5173/partner/reset-password`
-  - `http://127.0.0.1:5173/admin/reset-password`
+- **Email OTP Length:** choose 6, 7, or 8 digits. The app accepts all three lengths.
+- **Email OTP Expiration:** choose the validity period for emailed codes; the UI reports invalid or expired codes and allows a resend.
 
-Do not whitelist protected Vercel Preview deployments. The frontend sends confirmation redirects to the canonical production origin from preview hosts, preserves localhost origins for local development, and supports a custom canonical origin through the optional frontend build setting `VITE_APP_ORIGIN`. Add the corresponding custom-domain login URLs to Supabase Redirect URLs if using that setting.
+The customer signup, partner signup, and password recovery flows use Supabase Auth's email OTP and `verifyOtp`; they do not depend on clickable confirmation/reset links, email redirect URLs, or Vercel Preview access. Other auth templates and flows may still use redirect URLs.
 
-The reset-password template (`05-reset-password.html`) uses `{{ .ConfirmationURL }}` and returns users to the portal-specific reset route above. The templates use `{{ .ConfirmationURL }}` for one-time links and `{{ .Token }}` for reauthentication. Link/code expiration follows the project's configured Auth settings.
+The default Supabase mailer is rate limited (approximately 2 emails per hour). Configure custom SMTP in **Project Settings → Auth → SMTP Settings** to use a production mail provider and adjust delivery capacity.
+
+The OTP-only reference templates `01-confirm-signup.html` and `05-reset-password.html` use `{{ .Token }}` and `{{ .Email }}`. No clickable confirmation or reset links are included.
