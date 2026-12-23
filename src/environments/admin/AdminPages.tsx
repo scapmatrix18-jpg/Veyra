@@ -1,16 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { usePlatform } from '../../context/PlatformContext';
 import { formatINR } from '../../services/pricing';
 import { BlossomButton } from '../../design-system/BlossomButton';
 import { StatusBadge } from '../../design-system/StatusBadge';
+import { ForgotPasswordForm } from '../../components/auth/PasswordRecovery';
 import type { AdminSubRole } from '../../types/domain';
 
 export const AdminLoginPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { apiMode, adminSubRole, loginAdmin } = usePlatform();
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
+  const [showForgotPassword, setShowForgotPassword] = useState(
+    Boolean((location.state as { showForgotPassword?: boolean } | null)?.showForgotPassword)
+  );
 
   return (
     <section className="max-w-md mx-auto rounded-[28px] verya-glass p-6 space-y-4">
@@ -22,7 +27,9 @@ export const AdminLoginPage: React.FC = () => {
         Hardcoded PIN fallback retired. Authenticate with a server-verified ADMIN JWT.
       </p>
 
-      {apiMode === 'live' ? (
+      {showForgotPassword ? (
+        <ForgotPasswordForm portal="admin" onBack={() => setShowForgotPassword(false)} />
+      ) : apiMode === 'live' ? (
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -50,18 +57,34 @@ export const AdminLoginPage: React.FC = () => {
           <BlossomButton type="submit" className="w-full">
             Sign In to Admin Command Center
           </BlossomButton>
+          <button
+            type="button"
+            onClick={() => setShowForgotPassword(true)}
+            className="auth-recovery-link w-full"
+          >
+            Forgot Password?
+          </button>
         </form>
       ) : (
-        <BlossomButton
-          type="button"
-          className="w-full"
-          onClick={async () => {
-            const ok = await loginAdmin();
-            if (ok) navigate('/admin/dashboard');
-          }}
-        >
-          Authenticate as {adminSubRole}
-        </BlossomButton>
+        <div className="space-y-3">
+          <BlossomButton
+            type="button"
+            className="w-full"
+            onClick={async () => {
+              const ok = await loginAdmin();
+              if (ok) navigate('/admin/dashboard');
+            }}
+          >
+            Authenticate as {adminSubRole}
+          </BlossomButton>
+          <button
+            type="button"
+            onClick={() => setShowForgotPassword(true)}
+            className="auth-recovery-link w-full"
+          >
+            Forgot Password?
+          </button>
+        </div>
       )}
     </section>
   );

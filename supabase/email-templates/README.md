@@ -19,11 +19,23 @@ At **Authentication → URL Configuration**, set:
 - **Redirect URLs:**
   - `https://veyra-vert-pi.vercel.app/login`
   - `https://veyra-vert-pi.vercel.app/partner/login`
+  - `https://veyra-vert-pi.vercel.app/admin/login`
+  - `https://veyra-vert-pi.vercel.app/reset-password`
+  - `https://veyra-vert-pi.vercel.app/partner/reset-password`
+  - `https://veyra-vert-pi.vercel.app/admin/reset-password`
   - `http://localhost:5173/login`
   - `http://localhost:5173/partner/login`
+  - `http://localhost:5173/admin/login`
+  - `http://localhost:5173/reset-password`
+  - `http://localhost:5173/partner/reset-password`
+  - `http://localhost:5173/admin/reset-password`
   - `http://127.0.0.1:5173/login`
   - `http://127.0.0.1:5173/partner/login`
+  - `http://127.0.0.1:5173/admin/login`
+  - `http://127.0.0.1:5173/reset-password`
+  - `http://127.0.0.1:5173/partner/reset-password`
+  - `http://127.0.0.1:5173/admin/reset-password`
 
 Do not whitelist protected Vercel Preview deployments. The frontend sends confirmation redirects to the canonical production origin from preview hosts, preserves localhost origins for local development, and supports a custom canonical origin through the optional frontend build setting `VITE_APP_ORIGIN`. Add the corresponding custom-domain login URLs to Supabase Redirect URLs if using that setting.
 
-The templates use `{{ .ConfirmationURL }}` for one-time links and `{{ .Token }}` for reauthentication. Link/code expiration follows the project's configured Auth settings.
+The reset-password template (`05-reset-password.html`) uses `{{ .ConfirmationURL }}` and returns users to the portal-specific reset route above. The templates use `{{ .ConfirmationURL }}` for one-time links and `{{ .Token }}` for reauthentication. Link/code expiration follows the project's configured Auth settings.

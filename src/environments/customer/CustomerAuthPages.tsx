@@ -2,13 +2,17 @@ import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { usePlatform } from '../../context/PlatformContext';
 import { BlossomButton } from '../../design-system/BlossomButton';
+import { ForgotPasswordForm } from '../../components/auth/PasswordRecovery';
 
 export const CustomerAuthPages: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { apiMode, customers, loginCustomer, registerCustomer } = usePlatform();
+  const { apiMode, customers, loginCustomer, registerCustomer, lang } = usePlatform();
 
   const isRegister = location.pathname === '/register';
+  const [showForgotPassword, setShowForgotPassword] = useState(
+    Boolean((location.state as { showForgotPassword?: boolean } | null)?.showForgotPassword)
+  );
   const [email, setEmail] = useState<string>(
     apiMode === 'demo' ? 'devansh.preview@example.invalid' : ''
   );
@@ -44,7 +48,13 @@ export const CustomerAuthPages: React.FC = () => {
         </button>
       </div>
 
-      {!isRegister ? (
+      {!isRegister && showForgotPassword ? (
+        <ForgotPasswordForm
+          portal="customer"
+          lang={lang}
+          onBack={() => setShowForgotPassword(false)}
+        />
+      ) : !isRegister ? (
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -88,6 +98,13 @@ export const CustomerAuthPages: React.FC = () => {
           <BlossomButton type="submit" className="w-full">
             Sign In with Verified UUID
           </BlossomButton>
+          <button
+            type="button"
+            onClick={() => setShowForgotPassword(true)}
+            className="auth-recovery-link w-full"
+          >
+            {lang === 'HI' ? 'पासवर्ड भूल गए?' : 'Forgot Password?'}
+          </button>
         </form>
       ) : (
         <form
