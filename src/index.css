@@ -26,6 +26,12 @@
   initial-value: rgba(244, 114, 182, 0.15);
 }
 
+@property --veyra-surface-tint {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(244, 114, 182, 0.03);
+}
+
 @layer base {
   html,
   body {
