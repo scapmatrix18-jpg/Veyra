@@ -1,22 +1,30 @@
 /**
- * VERYA — Ambient Vibe Canvas (Upgraded)
+ * VERYA — Living Ambient Vibe Canvas
  *
- * Zero-dependency Canvas 2D atmosphere engine rendering all 7 themes:
- *   sakura, summer_solstice, monsoon, autumn_twilight, snow,
- *   midnight_starlight, sakura_snow_blend
+ * Cursor-reactive, Zero-API atmosphere engine rendering 7 living themes:
+ *   sakura_whisper, golden_honey, lofi_rain_glass, amber_dusk,
+ *   frost_pearl, starlight_firefly, twilight_duet
  *
- * - Modular lightweight draw routines per theme.
- * - Gentle crossfade on theme switches.
- * - Full cleanup of rAF, resize, media-query, and visibility listeners.
- * - prefers-reduced-motion: static CSS aura only, zero heavy animation.
- * - `enabled` defaults true so stale flags can never lock out the canvas.
- * - Admin whisper mode driven by data-admin on document root.
+ * Features:
+ *   - Slow breathing Aurora Mesh washes (CSS-driven, no per-frame cost).
+ *   - Modular Canvas 2D particle routines per theme.
+ *   - Gentle ~2s crossfade on theme switches.
+ *   - Cursor/touch-reactive living physics (throttled via refs — zero React
+ *     re-renders per frame):
+ *       * sakura_whisper / amber_dusk / frost_pearl: particles drift away /
+ *         swirl gently around pointer; tap creates a capped blossom ripple.
+ *       * starlight_firefly: nearby fireflies drift warmly toward cursor,
+ *         twinkle brighter.
+ *       * lofi_rain_glass: subtle ring ripple on click/tap.
+ *   - Full cleanup of rAF, resize, pointer, media-query, visibility listeners.
+ *   - prefers-reduced-motion: static CSS aura only, zero heavy animation.
+ *   - `enabled` defaults true; admin whisper mode via data-admin.
  */
 
 import React, { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAmbientVibe } from '../../context/AmbientVibeContext';
-import type { ThemeId } from '../../theme/themeRegistry';
+import type { LivingThemeId } from '../../theme/livingThemeRegistry';
 
 const CANVAS_CLASS = 'ambient-vibe-canvas';
 const DEFAULT_ENABLED = true;
@@ -36,20 +44,31 @@ interface Particle {
   y: number; // 0-1 normalized
   depth: number; // 0.3-1.0 parallax
   size: number;
-  speed: number; // px/sec normalized
+  baseSpeed: number;
   wind: number;
   sway: number;
   phase: number;
   color: string;
-  // Blend mode alternates between two sub-kinds.
   subKind: ParticleKind;
+  // Ripple/ripple birth state.
+  rippleAge: number;
+  rippleMax: number;
 }
+
+interface PointerState {
+  x: number; // 0-1 normalized
+  y: number; // 0-1 normalized
+  active: boolean;
+}
+
+const RIPPLE_POOL_MAX = 8;
+const CURSOR_INFLUENCE_RADIUS = 0.25; // normalized radius
 
 /* ------------------------------------------------------------------ */
 /* Theme -> particle profile                                          */
 /* ------------------------------------------------------------------ */
 
-function particleProfileFor(themeId: ThemeId | 'off'): {
+function particleProfileFor(themeId: LivingThemeId | 'off'): {
   kind: ParticleKind;
   colors: string[];
   count: number;
@@ -59,7 +78,7 @@ function particleProfileFor(themeId: ThemeId | 'off'): {
   if (themeId === 'off') return null;
 
   const profiles: Record<
-    ThemeId,
+    LivingThemeId,
     {
       kind: ParticleKind;
       colors: string[];
@@ -69,7 +88,7 @@ function particleProfileFor(themeId: ThemeId | 'off'): {
       alphaScale: number;
     }
   > = {
-    sakura: {
+    sakura_whisper: {
       kind: 'petal',
       colors: ['#ff8fb1', '#ffc8dd', '#f472b6'],
       countDesktop: 44,
@@ -77,7 +96,7 @@ function particleProfileFor(themeId: ThemeId | 'off'): {
       speedRange: [12, 18],
       alphaScale: 0.58,
     },
-    summer_solstice: {
+    golden_honey: {
       kind: 'dust',
       colors: ['#fbbf24', '#f59e0b', '#fdba74'],
       countDesktop: 36,
@@ -85,7 +104,7 @@ function particleProfileFor(themeId: ThemeId | 'off'): {
       speedRange: [6, 10],
       alphaScale: 0.42,
     },
-    monsoon: {
+    lofi_rain_glass: {
       kind: 'rain',
       colors: ['#60a5fa', '#3b82f6', '#93c5fd'],
       countDesktop: 52,
@@ -93,7 +112,7 @@ function particleProfileFor(themeId: ThemeId | 'off'): {
       speedRange: [20, 32],
       alphaScale: 0.5,
     },
-    autumn_twilight: {
+    amber_dusk: {
       kind: 'leaf',
       colors: ['#a855f7', '#d97706', '#c0845f'],
       countDesktop: 34,
@@ -101,7 +120,7 @@ function particleProfileFor(themeId: ThemeId | 'off'): {
       speedRange: [10, 16],
       alphaScale: 0.5,
     },
-    snow: {
+    frost_pearl: {
       kind: 'snow',
       colors: ['#ffffff', '#dbeafe', '#93c5fd'],
       countDesktop: 44,
@@ -109,7 +128,7 @@ function particleProfileFor(themeId: ThemeId | 'off'): {
       speedRange: [10, 16],
       alphaScale: 0.58,
     },
-    midnight_starlight: {
+    starlight_firefly: {
       kind: 'star',
       colors: ['#c4b5fd', '#a78bfa', '#e9d5ff'],
       countDesktop: 40,
@@ -117,7 +136,7 @@ function particleProfileFor(themeId: ThemeId | 'off'): {
       speedRange: [2, 6],
       alphaScale: 0.45,
     },
-    sakura_snow_blend: {
+    twilight_duet: {
       kind: 'blend',
       colors: ['#ff8fb1', '#ffffff', '#ffc8dd', '#dbeafe'],
       countDesktop: 48,
@@ -151,16 +170,18 @@ function makeParticle(kind: ParticleKind, colors: string[], index: number): Part
     kind === 'blend' ? (index % 2 === 0 ? 'petal' : 'snow') : kind;
   return {
     kind: subKind,
+    subKind,
     x: Math.random(),
     y: Math.random(),
     depth: 0.35 + Math.random() * 0.65,
-    size: kind === 'snow' ? 1.2 + Math.random() * 3.2 : 4 + Math.random() * 8,
-    speed: randomIn([8, 16]),
+    size: subKind === 'snow' ? 1.2 + Math.random() * 3.2 : 4 + Math.random() * 8,
+    baseSpeed: randomIn([8, 16]),
     wind: (Math.random() - 0.5) * 20,
     sway: 6 + Math.random() * 20,
     phase: Math.random() * Math.PI * 2,
     color: colors[Math.floor(Math.random() * colors.length)],
-    subKind,
+    rippleAge: 0,
+    rippleMax: 0,
   };
 }
 
@@ -252,6 +273,10 @@ export const AmbientVibeCanvas: React.FC<{
   const { pathname } = useLocation();
   const isAdmin = pathname.startsWith('/admin');
 
+  // Pointer state — mutated directly from event listeners (zero React renders).
+  const pointerRef = useRef<PointerState>({ x: 0.5, y: 0.5, active: false });
+  const ripplePoolRef = useRef<Particle[]>([]);
+
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.admin = String(isAdmin);
@@ -272,6 +297,63 @@ export const AmbientVibeCanvas: React.FC<{
     let previousTime = 0;
     let particles: Particle[] = [];
     let currentProfile: ReturnType<typeof particleProfileFor> | null = null;
+    let lastPointerUpdate = 0;
+
+    // Throttle pointer writes to ~30fps to avoid jitter from rapid move events.
+    const throttlePointer = (nx: number, ny: number): void => {
+      const now = performance.now();
+      if (now - lastPointerUpdate < 33) return;
+      lastPointerUpdate = now;
+      pointerRef.current.x = nx;
+      pointerRef.current.y = ny;
+      pointerRef.current.active = true;
+    };
+
+    const onPointerMove = (event: PointerEvent): void => {
+      if (width <= 0 || height <= 0) return;
+      throttlePointer(event.clientX / width, event.clientY / height);
+    };
+
+    const onTouchMove = (event: TouchEvent): void => {
+      if (width <= 0 || height <= 0 || event.touches.length === 0) return;
+      const t = event.touches[0];
+      throttlePointer(t.clientX / width, t.clientY / height);
+    };
+
+    const onPointerDown = (event: PointerEvent): void => {
+      if (width <= 0 || height <= 0) return;
+      throttlePointer(event.clientX / width, event.clientY / height);
+      spawnRipple(event.clientX / width, event.clientY / height);
+    };
+
+    const onTouchStart = (event: TouchEvent): void => {
+      if (width <= 0 || height <= 0 || event.touches.length === 0) return;
+      const t = event.touches[0];
+      throttlePointer(t.clientX / width, t.clientY / height);
+      spawnRipple(t.clientX / width, t.clientY / height);
+    };
+
+    const spawnRipple = (nx: number, ny: number): void => {
+      const profile = currentProfile;
+      if (!profile) return;
+      // Only blossom/ripple on non-rain, non-star themes; ring ripple for rain.
+      const kinds = ['petal', 'leaf', 'snow', 'dust', 'blend'];
+      if (!kinds.includes(profile.kind) && profile.kind !== 'rain') return;
+      if (ripplePoolRef.current.length >= RIPPLE_POOL_MAX) return;
+
+      const ripple = makeParticle(
+        profile.kind === 'blend' ? 'petal' : profile.kind,
+        profile.colors,
+        0,
+      );
+      ripple.x = nx;
+      ripple.y = ny;
+      ripple.size = 2 + Math.random() * 6;
+      ripple.baseSpeed = 0;
+      ripple.rippleAge = 0;
+      ripple.rippleMax = 40 + Math.random() * 40; // frames to fade
+      ripplePoolRef.current.push(ripple);
+    };
 
     const resize = (): void => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -285,11 +367,13 @@ export const AmbientVibeCanvas: React.FC<{
       currentProfile = profile;
       if (!profile) {
         particles = [];
+        ripplePoolRef.current = [];
         return;
       }
       particles = Array.from({ length: profile.count }, (_, i) =>
         makeParticle(profile.kind, profile.colors, i),
       );
+      ripplePoolRef.current = [];
     };
 
     const render = (time: number): void => {
@@ -301,7 +385,6 @@ export const AmbientVibeCanvas: React.FC<{
 
       const { alphaScale } = currentProfile;
 
-      // Off / disabled: clear and stop animating.
       if (mode === 'off' || !enabled) {
         context.clearRect(0, 0, width, height);
         frame = window.requestAnimationFrame(render);
@@ -310,7 +393,6 @@ export const AmbientVibeCanvas: React.FC<{
 
       context.clearRect(0, 0, width, height);
 
-      // Reduced motion: static aura only (handled by CSS), no animation.
       if (reducedMotion.matches) {
         frame = window.requestAnimationFrame(render);
         return;
@@ -322,18 +404,68 @@ export const AmbientVibeCanvas: React.FC<{
       const isAdminWhisper = isAdmin;
       const adminAlphaScale = isAdminWhisper ? 0.26 : 1.0;
 
+      const px = pointerRef.current.x;
+      const py = pointerRef.current.y;
+      const pointerActive = pointerRef.current.active;
+
+      // Update and draw ripple pool.
+      for (let i = ripplePoolRef.current.length - 1; i >= 0; i -= 1) {
+        const r = ripplePoolRef.current[i];
+        r.rippleAge += 1;
+        if (r.rippleAge > r.rippleMax) {
+          ripplePoolRef.current.splice(i, 1);
+          continue;
+        }
+        const progress = r.rippleAge / r.rippleMax;
+        const rippleAlpha = (1 - progress) * 0.6 * adminAlphaScale;
+        const rippleSize = r.size * (1 + progress * 3);
+        context.save();
+        context.globalAlpha = rippleAlpha;
+        context.fillStyle = r.color;
+        context.strokeStyle = r.color;
+        context.lineWidth = Math.max(0.65, rippleSize * 0.14);
+        context.shadowColor = r.color;
+        context.shadowBlur = rippleSize * 0.6;
+        context.translate(r.x * width, r.y * height);
+        if (r.kind === 'petal') {
+          context.rotate(time / 2000 + r.phase);
+          drawPetal(context, rippleSize);
+        } else if (r.kind === 'rain') {
+          context.strokeRect(-rippleSize * 0.5, -rippleSize * 0.5, rippleSize, rippleSize);
+        } else {
+          drawSnowflake(context, rippleSize);
+        }
+        context.restore();
+      }
+
       for (const particle of particles) {
-        // Per-theme alpha: base alphaScale * depth * admin whisper factor.
         let alpha = particle.depth * alphaScale * adminAlphaScale;
         if (alpha <= 0.005) continue;
 
-        // Physics update.
-        particle.y += (particle.speed * delta) / Math.max(height, 1);
+        // Base physics.
+        particle.y += (particle.baseSpeed * delta) / Math.max(height, 1);
         particle.x +=
           ((particle.wind +
             Math.sin(time / 1300 + particle.phase) * particle.sway) *
             delta) /
           Math.max(width, 1);
+
+        // Cursor-reactive living physics.
+        if (pointerActive) {
+          const dx = px - particle.x;
+          const dy = py - particle.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < CURSOR_INFLUENCE_RADIUS && dist > 0.001) {
+            const force = (1 - dist / CURSOR_INFLUENCE_RADIUS) * 0.02;
+            // Gentle swirl/drift away or toward depending on theme.
+            const toward =
+              particle.kind === 'star' ? 1 : -1; // fireflies toward, others drift away
+            particle.x += (dx / dist) * force * toward;
+            particle.y += (dy / dist) * force * toward;
+            // Brighter twinkle when cursor near.
+            alpha = Math.min(alpha * 1.3, 0.9);
+          }
+        }
 
         // Wrap around.
         if (particle.y > 1.04) {
@@ -351,7 +483,6 @@ export const AmbientVibeCanvas: React.FC<{
         context.strokeStyle = particle.color;
         context.lineWidth = Math.max(0.65, size * 0.14);
 
-        // Shadow blur only for non-rain/star themes on capable tiers.
         const shouldBlur =
           particle.kind !== 'rain' && particle.kind !== 'star';
         if (shouldBlur) {
@@ -387,7 +518,6 @@ export const AmbientVibeCanvas: React.FC<{
             drawLeaf(context, size);
             break;
           case 'star':
-            // Twinkle effect via alpha modulation.
             context.globalAlpha =
               alpha * (0.5 + 0.5 * Math.sin(time / 1000 + particle.phase));
             drawStar(context, size);
@@ -420,10 +550,6 @@ export const AmbientVibeCanvas: React.FC<{
       }
     };
 
-    const onMotionChange = (): void => {
-      // rAF loop continues; render() checks reducedMotion.matches each frame.
-    };
-
     const onResize = (): void => {
       resize();
     };
@@ -431,7 +557,15 @@ export const AmbientVibeCanvas: React.FC<{
     resize();
     window.addEventListener('resize', onResize, { passive: true });
     document.addEventListener('visibilitychange', onVisibilityChange);
-    reducedMotion.addEventListener('change', onMotionChange);
+    reducedMotion.addEventListener('change', () => {
+      // rAF loop continues; render() checks reducedMotion.matches each frame.
+    });
+
+    // Pointer listeners — passive where possible.
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('touchstart', onTouchStart, { passive: false });
 
     if (reducedMotion.matches || mode === 'off' || !enabled) {
       render(performance.now());
@@ -444,7 +578,10 @@ export const AmbientVibeCanvas: React.FC<{
       frame = null;
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      reducedMotion.removeEventListener('change', onMotionChange);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('touchstart', onTouchStart);
       if (document.documentElement.dataset.vibe) {
         delete document.documentElement.dataset.vibe;
       }

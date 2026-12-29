@@ -1,0 +1,231 @@
+/**
+ * VERYA — Liquid Glass Surface System (Progressive Enhancement)
+ *
+ * Frosted baseline works reliably across Chrome, Edge, Safari, Firefox.
+ * Optional SVG edge-refraction layer for small floating surfaces (Chromium,
+ * high tier) — never on dense data tables, forms, or scrolling grids.
+ * Respects prefers-reduced-transparency.
+ */
+
+/* ── Frosted baseline (applied via .veyra-liquid-surface) ── */
+.veyra-liquid-surface {
+  position: relative;
+  background: rgba(20, 16, 27, 0.78);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  border: 1px solid var(--veyra-glass-border);
+  border-radius: 1rem;
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.72),
+    0 0 28px var(--veyra-accent-glow);
+  /* Specular rim highlight: subtle 1px inset top edge */
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.06) 0%,
+      rgba(255, 255, 255, 0.02) 40%,
+      transparent 40%
+    ),
+    linear-gradient(
+      to bottom,
+      var(--veyra-aura-primary),
+      transparent 60%
+    );
+}
+
+/* Respect reduced transparency: solid obsidian, no blur. */
+@media (prefers-reduced-transparency: reduce) {
+  .veyra-liquid-surface {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(9, 7, 13, 0.92);
+    background-image: none;
+  }
+}
+
+/* ── Pointer-tracked glow on interactive glass elements ── */
+.veyra-liquid-btn,
+.veyra-mood-card {
+  position: relative;
+  transition:
+    border-color 0.3s ease,
+    box-shadow 0.3s ease,
+    background 0.3s ease;
+}
+
+.veyra-liquid-btn::after,
+.veyra-mood-card::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    to bottom right,
+    rgba(255, 255, 255, 0.15),
+    rgba(255, 255, 255, 0.02)
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: destination-out;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+.veyra-liquid-btn:focus-visible::after,
+.veyra-mood-card:focus-visible::after,
+.veyra-liquid-btn:hover::after,
+.veyra-mood-card:hover::after {
+  opacity: 1;
+}
+
+/* ── Mood card surface ── */
+.veyra-mood-card {
+  background: rgba(20, 16, 27, 0.72);
+  border: 1px solid var(--veyra-glass-border);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.veyra-mood-card:hover {
+  border-color: var(--veyra-accent-glow);
+  background: rgba(20, 16, 27, 0.82);
+}
+
+.veyra-mood-card:focus-visible {
+  outline: 2px solid var(--veyra-accent-glow);
+  outline-offset: 2px;
+}
+
+/* ── Small floating surface refraction (Chromium high tier only) ──
+   Applied via .veyra-refraction on header pill, mood chips, bottom nav. */
+@supports (-webkit-mask: linear-gradient(#fff 0 0)) {
+  .veyra-refraction {
+    position: relative;
+    overflow: hidden;
+  }
+  .veyra-refraction::before {
+    content: '';
+    position: absolute;
+    inset: -50%;
+    background: radial-gradient(
+      circle at var(--mx, 50%) var(--my, 50%),
+      rgba(255, 255, 255, 0.10) 0%,
+      transparent 45%
+    );
+    opacity: 0;
+    transition: opacity 0.4s ease;
+    pointer-events: none;
+  }
+  .veyra-refraction:hover::before,
+  .veyra-refraction:focus-visible::before {
+    opacity: 1;
+  }
+}
+
+/* ── Mood strip container (compact single bar) ── */
+.veyra-mood-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.veyra-mood-strip__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.veyra-mood-strip__greeting {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--veyra-text-primary, #f8fafc);
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+
+.veyra-mood-strip__subtitle {
+  font-size: 0.7rem;
+  color: var(--veyra-text-muted, #b8aebf);
+  line-height: 1.3;
+}
+
+.veyra-mood-strip__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* ── Stamp tray (collapsible glass tray) ── */
+.veyra-stamp-tray {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--veyra-glass-border);
+  padding-top: 0.75rem;
+}
+
+.veyra-stamp-tray__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--veyra-text-primary, #f8fafc);
+  cursor: pointer;
+}
+
+.veyra-stamp-tray__header:hover {
+  color: var(--veyra-accent-glow, #ffc8dd);
+}
+
+.veyra-stamp-tray__grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.veyra-stamp {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--veyra-glass-border);
+  background: rgba(20, 16, 27, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  opacity: 0.45;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.veyra-stamp.collected {
+  opacity: 1;
+  border-color: var(--veyra-accent-glow, #ffc8dd);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.veyra-stamp.collected:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0 14px var(--veyra-accent-glow, #ffc8dd);
+}
+
+/* ── Reduced motion: kill transitions ── */
+@media (prefers-reduced-motion: reduce) {
+  .veyra-liquid-surface,
+  .veyra-liquid-btn,
+  .veyra-mood-card,
+  .veyra-refraction::before,
+  .veyra-stamp {
+    transition: none !important;
+    animation: none !important;
+  }
+  .veyra-liquid-btn::after,
+  .veyra-mood-card::after {
+    display: none;
+  }
+}

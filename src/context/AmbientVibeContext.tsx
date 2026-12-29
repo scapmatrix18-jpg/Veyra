@@ -1,19 +1,20 @@
 /**
- * VERYA — Ambient Vibe Context (Upgraded)
+ * VERYA — Living Ambient Vibe Context
  *
- * Manages the Zero-API adaptive atmosphere engine state:
- *   mode: 'auto' | ThemeId | 'off'
- *   activeTheme: resolved ThemeId (or 'off')
+ * Manages the Living, Cursor-Reactive, Zero-API Adaptive Atmosphere state:
+ *   mode: 'auto' | LivingThemeId | 'off'
+ *   activeTheme: resolved LivingThemeId (or 'off')
  *   resolvedContext: detected season / time phase / thermal band / source badge
  *   locationOptIn: opt-in geolocation status
  *   perfTier: device performance tier
+ *   retention: ethical warm retention state (calm visits, mood, stamps)
  *   refreshNow(): force re-resolution
  *
  * Re-evaluates every 5 minutes and immediately on visibilitychange when
  * returning to the tab. Zero rapid polling.
  *
  * Backward compatible: legacy localStorage key 'veyra-ambient-vibe' values
- * ('auto' | 'sakura' | 'snow' | 'off') migrate seamlessly.
+ * ('auto' | 'sakura' | 'snow' | 'off') migrate seamlessly via aliases.
  */
 
 import React, {
@@ -26,63 +27,70 @@ import React, {
 } from 'react';
 
 import {
-  normalizeStoredMode,
-  type ThemeId,
-  type ThemeMode,
-} from '../theme/themeRegistry';
-import { themeCssVar } from '../theme/themeRegistry';
+  normalizeStoredLivingMode,
+  type LivingThemeId,
+  type LivingThemeMode,
+} from '../theme/livingThemeRegistry';
+import { livingThemeCssVar } from '../theme/livingThemeRegistry';
 import {
   resolveSignals,
   resolveAutoTheme,
   type SolarSignals,
   type AutoThemeResult,
-} from '../theme/solarAndSeason';
-import { detectDeviceCapabilities, type DeviceCapabilities } from '../theme/deviceCapabilities';
+} from '../theme/livingSolarAndSeason';
+import { detectDeviceCapabilities, type DeviceCapabilities } from '../theme/livingDeviceCapabilities';
 import {
   buildLocationState,
   requestLocalLocation,
   clearCachedLocation,
   type LocationOptInState,
-} from '../theme/locationSignals';
+} from '../theme/livingLocationSignals';
+import {
+  getRetentionState,
+  recordVisit,
+  setPreferredMood,
+  collectThemeStamp,
+  advanceGreetingSeed,
+  pickFreshGreeting,
+  clearRetention,
+  type RetentionState,
+  type MoodId,
+} from '../theme/livingRetentionStore';
 
 const STORAGE_KEY = 'veyra-ambient-vibe';
 const REEVALUATE_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 
 export interface AmbientVibeContextValue {
-  /** User-facing mode: 'auto' | ThemeId | 'off'. */
-  mode: ThemeMode;
-  setMode: (mode: ThemeMode) => void;
-  /** Currently resolved theme id (or 'off'). */
-  activeTheme: ThemeId | 'off';
-  /** Last resolved atmospheric signals. */
+  mode: LivingThemeMode;
+  setMode: (mode: LivingThemeMode) => void;
+  activeTheme: LivingThemeId | 'off';
   resolvedContext: SolarSignals | null;
-  /** Last auto-theme resolution result. */
   autoTheme: AutoThemeResult | null;
-  /** Device performance tier. */
   perfTier: DeviceCapabilities;
-  /** Location opt-in state. */
   locationOptIn: LocationOptInState;
-  /** Force a re-resolution of season/time/theme. */
+  retention: RetentionState;
   refreshNow: () => void;
-  /** Request coarse location (opt-in only). */
   requestLocation: () => Promise<void>;
-  /** Clear cached location. */
   clearLocation: () => void;
+  pickGreeting: (themeId: LivingThemeId, timePhase: string, lang: 'EN' | 'HI') => string;
+  selectMood: (moodId: MoodId | null) => void;
+  stampTheme: (themeId: LivingThemeId) => void;
+  clearRetention: () => void;
 }
 
 const AmbientVibeContext = createContext<AmbientVibeContextValue | null>(null);
 
-function readStoredMode(): ThemeMode {
+function readStoredMode(): LivingThemeMode {
   if (typeof window === 'undefined') return 'auto';
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY);
-    return normalizeStoredMode(stored);
+    return normalizeStoredLivingMode(stored);
   } catch {
     return 'auto';
   }
 }
 
-function writeStoredMode(mode: ThemeMode): void {
+function writeStoredMode(mode: LivingThemeMode): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(STORAGE_KEY, mode);
@@ -91,19 +99,15 @@ function writeStoredMode(mode: ThemeMode): void {
   }
 }
 
-/**
- * Map the resolved theme to the dataset.vibe value used by CSS.
- * 'off' -> 'off'; everything else -> theme id (used as data-vibe attribute).
- */
-function vibeDatasetValue(mode: ThemeMode, activeTheme: ThemeId | 'off'): string {
+function vibeDatasetValue(mode: LivingThemeMode, activeTheme: LivingThemeId | 'off'): string {
   if (mode === 'off' || activeTheme === 'off') return 'off';
   return activeTheme;
 }
 
 export const AmbientVibeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [mode, setMode] = useState<ThemeMode>(readStoredMode);
-  const [activeTheme, setActiveTheme] = useState<ThemeId | 'off'>(
-    mode === 'off' ? 'off' : (mode as ThemeId),
+  const [mode, setMode] = useState<LivingThemeMode>(readStoredMode);
+  const [activeTheme, setActiveTheme] = useState<LivingThemeId | 'off'>(
+    mode === 'off' ? 'off' : (mode as LivingThemeId),
   );
   const [resolvedContext, setResolvedContext] = useState<SolarSignals | null>(null);
   const [autoTheme, setAutoTheme] = useState<AutoThemeResult | null>(null);
@@ -113,26 +117,24 @@ export const AmbientVibeProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [locationOptIn, setLocationOptIn] = useState<LocationOptInState>(() =>
     buildLocationState(),
   );
+  const [retention, setRetention] = useState<RetentionState>(() => getRetentionState());
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const resolveRef = useRef<(() => void) | null>(null);
 
-  /** Apply CSS custom properties + data-vibe attribute to the document root. */
   const applyThemeToRoot = useCallback(
-    (themeId: ThemeId | 'off') => {
+    (themeId: LivingThemeId | 'off') => {
       if (typeof document === 'undefined') return;
       const root = document.documentElement;
       const vibe = vibeDatasetValue(mode, themeId);
 
-      // Clear previous data-vibe.
       if (root.dataset.vibe) delete root.dataset.vibe;
       if (vibe !== 'off') {
         root.dataset.vibe = vibe;
       }
 
-      // Apply CSS custom properties for the active theme (unless off).
       if (themeId !== 'off') {
-        const tokens = themeCssVar(themeId);
+        const tokens = livingThemeCssVar(themeId);
         Object.entries(tokens).forEach(([key, value]) => {
           root.style.setProperty(key, value);
         });
@@ -141,26 +143,34 @@ export const AmbientVibeProvider: React.FC<{ children: React.ReactNode }> = ({ c
     [mode],
   );
 
-  /** Full signal resolution + theme application. */
   const resolve = useCallback((): void => {
     const signals = resolveSignals();
     setResolvedContext(signals);
 
     let result: AutoThemeResult;
-    let nextActive: ThemeId | 'off';
+    let nextActive: LivingThemeId | 'off';
 
     if (mode === 'off') {
-      result = { primaryTheme: 'snow', blendFactor: 0, reason: 'Ambience off' };
+      result = {
+        primaryTheme: 'frost_pearl',
+        blendFactor: 0,
+        reason: 'Ambience off',
+        timePhase: signals.timeOfDay,
+        season: signals.season,
+        thermalBand: signals.thermalBand,
+      };
       nextActive = 'off';
     } else if (mode === 'auto') {
       result = resolveAutoTheme(signals);
       nextActive = result.primaryTheme;
     } else {
-      // Explicit theme override.
       result = {
         primaryTheme: mode,
         blendFactor: 0,
         reason: `Manual override — ${mode}`,
+        timePhase: signals.timeOfDay,
+        season: signals.season,
+        thermalBand: signals.thermalBand,
       };
       nextActive = mode;
     }
@@ -170,24 +180,21 @@ export const AmbientVibeProvider: React.FC<{ children: React.ReactNode }> = ({ c
     applyThemeToRoot(nextActive);
   }, [mode, applyThemeToRoot]);
 
-  // Store latest resolver for the interval timer.
   useEffect(() => {
     resolveRef.current = resolve;
   }, [resolve]);
 
-  // Persist mode to localStorage on change.
   useEffect(() => {
     writeStoredMode(mode);
   }, [mode]);
 
-  // Initial resolution + device capabilities.
   useEffect(() => {
     resolve();
     setPerfTier(detectDeviceCapabilities());
     setLocationOptIn(buildLocationState());
+    setRetention(recordVisit());
   }, []);
 
-  // Re-evaluate every 5 minutes.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     timerRef.current = setInterval(resolve, REEVALUATE_INTERVAL_MS);
@@ -205,7 +212,7 @@ export const AmbientVibeProvider: React.FC<{ children: React.ReactNode }> = ({ c
     };
   }, [resolve]);
 
-  const setModeSafe = useCallback((next: ThemeMode): void => {
+  const setModeSafe = useCallback((next: LivingThemeMode): void => {
     setMode(next);
     if (next === 'off') {
       setActiveTheme('off');
@@ -226,7 +233,6 @@ export const AmbientVibeProvider: React.FC<{ children: React.ReactNode }> = ({ c
     const location = await requestLocalLocation();
     setLocationOptIn(buildLocationState());
     if (location && mode === 'auto') {
-      // Re-resolve with user-provided coordinates.
       const signals = resolveSignals({
         latitude: location.latitude,
         longitude: location.longitude,
@@ -247,6 +253,27 @@ export const AmbientVibeProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   }, [mode, resolve]);
 
+  const pickGreeting = useCallback(
+    (themeId: LivingThemeId, timePhase: string, lang: 'EN' | 'HI'): string => {
+      const nextSeed = advanceGreetingSeed();
+      return pickFreshGreeting(themeId, timePhase, lang, nextSeed);
+    },
+    [],
+  );
+
+  const selectMood = useCallback((moodId: MoodId | null): void => {
+    setRetention(setPreferredMood(moodId));
+  }, []);
+
+  const stampTheme = useCallback((themeId: LivingThemeId): void => {
+    setRetention(collectThemeStamp(themeId));
+  }, []);
+
+  const clearRetentionFn = useCallback((): void => {
+    clearRetention();
+    setRetention(getRetentionState());
+  }, []);
+
   const value: AmbientVibeContextValue = {
     mode,
     setMode: setModeSafe,
@@ -255,9 +282,14 @@ export const AmbientVibeProvider: React.FC<{ children: React.ReactNode }> = ({ c
     autoTheme,
     perfTier,
     locationOptIn,
+    retention,
     refreshNow,
     requestLocation,
     clearLocation,
+    pickGreeting,
+    selectMood,
+    stampTheme,
+    clearRetention: clearRetentionFn,
   };
 
   return (
@@ -272,3 +304,5 @@ export function useAmbientVibe(): AmbientVibeContextValue {
   }
   return context;
 }
+
+export type { LivingThemeId, LivingThemeMode, MoodId };

@@ -89,6 +89,78 @@
   --veyra-surface-tint: rgba(201, 150, 206, 0.025);
 }
 
+/* ── Living theme token sets ── */
+
+:root[data-vibe='sakura_whisper'] {
+  --veyra-aura-primary: rgba(244, 114, 182, 0.14);
+  --veyra-aura-secondary: rgba(255, 200, 221, 0.08);
+  --veyra-glass-border: rgba(255, 143, 177, 0.18);
+  --veyra-accent-glow: rgba(244, 114, 182, 0.15);
+  --veyra-surface-tint: rgba(244, 114, 182, 0.03);
+  --veyra-text-primary: #f8fafc;
+  --veyra-text-muted: #b8aebf;
+}
+
+:root[data-vibe='golden_honey'] {
+  --veyra-aura-primary: rgba(251, 191, 36, 0.12);
+  --veyra-aura-secondary: rgba(245, 158, 113, 0.07);
+  --veyra-glass-border: rgba(251, 146, 60, 0.16);
+  --veyra-accent-glow: rgba(251, 191, 36, 0.13);
+  --veyra-surface-tint: rgba(251, 191, 36, 0.025);
+  --veyra-text-primary: #f8fafc;
+  --veyra-text-muted: #b8aebf;
+}
+
+:root[data-vibe='lofi_rain_glass'] {
+  --veyra-aura-primary: rgba(59, 130, 246, 0.10);
+  --veyra-aura-secondary: rgba(79, 70, 229, 0.06);
+  --veyra-glass-border: rgba(96, 165, 250, 0.16);
+  --veyra-accent-glow: rgba(59, 130, 246, 0.11);
+  --veyra-surface-tint: rgba(59, 130, 246, 0.02);
+  --veyra-text-primary: #f8fafc;
+  --veyra-text-muted: #b8aebf;
+}
+
+:root[data-vibe='amber_dusk'] {
+  --veyra-aura-primary: rgba(168, 85, 247, 0.11);
+  --veyra-aura-secondary: rgba(217, 119, 6, 0.07);
+  --veyra-glass-border: rgba(192, 132, 95, 0.17);
+  --veyra-accent-glow: rgba(168, 85, 247, 0.12);
+  --veyra-surface-tint: rgba(168, 85, 247, 0.025);
+  --veyra-text-primary: #f8fafc;
+  --veyra-text-muted: #b8aebf;
+}
+
+:root[data-vibe='frost_pearl'] {
+  --veyra-aura-primary: rgba(147, 197, 253, 0.12);
+  --veyra-aura-secondary: rgba(219, 234, 254, 0.08);
+  --veyra-glass-border: rgba(147, 197, 253, 0.18);
+  --veyra-accent-glow: rgba(147, 197, 253, 0.14);
+  --veyra-surface-tint: rgba(147, 197, 253, 0.025);
+  --veyra-text-primary: #f8fafc;
+  --veyra-text-muted: #b8aebf;
+}
+
+:root[data-vibe='starlight_firefly'] {
+  --veyra-aura-primary: rgba(124, 58, 237, 0.08);
+  --veyra-aura-secondary: rgba(168, 85, 247, 0.05);
+  --veyra-glass-border: rgba(196, 181, 253, 0.14);
+  --veyra-accent-glow: rgba(124, 58, 237, 0.09);
+  --veyra-surface-tint: rgba(124, 58, 237, 0.015);
+  --veyra-text-primary: #f8fafc;
+  --veyra-text-muted: #b8aebf;
+}
+
+:root[data-vibe='twilight_duet'] {
+  --veyra-aura-primary: rgba(201, 150, 206, 0.10);
+  --veyra-aura-secondary: rgba(179, 202, 241, 0.07);
+  --veyra-glass-border: rgba(220, 206, 234, 0.18);
+  --veyra-accent-glow: rgba(197, 183, 236, 0.11);
+  --veyra-surface-tint: rgba(201, 150, 206, 0.025);
+  --veyra-text-primary: #f8fafc;
+  --veyra-text-muted: #b8aebf;
+}
+
 /* ── Admin whisper mode (low density/opacity) is in index.css ── */
 
 /* ── Vibe Switcher Popover ── */

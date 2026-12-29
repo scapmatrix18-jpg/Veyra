@@ -32,6 +32,18 @@
   initial-value: rgba(244, 114, 182, 0.03);
 }
 
+@property --veyra-text-primary {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f8fafc;
+}
+
+@property --veyra-text-muted {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #b8aebf;
+}
+
 @layer base {
   html,
   body {

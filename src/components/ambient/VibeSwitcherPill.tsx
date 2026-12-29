@@ -1,40 +1,47 @@
 /**
- * VERYA — Vibe Switcher Pill (Upgraded)
+ * VERYA — Living Vibe Switcher Pill
  *
- * Compact obsidian-glass popover/sheet triggered by the existing header pill.
- * Fully keyboard accessible, ESC / outside-click to close, zero layout shift
- * on mobile headers.
+ * Sleek obsidian Liquid Glass popover/sheet triggered by the existing header
+ * pill. Keyboard accessible, ESC / outside-click to close, zero mobile header
+ * overflow.
  *
  * Shows:
  *   - Active auto detection summary chip (no raw coordinates ever displayed)
- *   - Auto (Smart Device) + all 7 themes + Off (EN/HI labels when lang === 'HI')
- *   - Privacy-safe "Refine with approximate location" toggle (opt-in, off by default)
- *   - One-line privacy note
+ *   - Auto (Smart Device) + all 7 living themes (EN/HI) + Off
+ *   - Opt-in "Refine with approximate area" toggle & Clear button
+ *   - Honest footer note
  */
 
 import React, { useCallback, useRef, useState } from 'react';
 import { usePlatform } from '../../context/PlatformContext';
 import { useAmbientVibe } from '../../context/AmbientVibeContext';
-import type { ThemeId, ThemeMode } from '../../theme/themeRegistry';
-import { THEME_BY_ID } from '../../theme/themeRegistry';
+import {
+  LIVING_THEME_BY_ID,
+  type LivingThemeId,
+} from '../../theme/livingThemeRegistry';
 
-const POPOVER_ID = 'veyra-vibe-popover';
+const POPOVER_ID = 'veyra-living-vibe-popover';
 
-type SwitcherOption = { value: ThemeMode; label: string; glyph: string };
+type SwitcherOption = { value: LivingThemeMode; label: string; glyph: string };
+
+type LivingThemeMode = 'auto' | LivingThemeId | 'off';
 
 function buildOptions(lang: 'EN' | 'HI'): SwitcherOption[] {
-  const t = (id: ThemeId) => (lang === 'HI' ? THEME_BY_ID.get(id)!.label.HI : THEME_BY_ID.get(id)!.label.EN);
-  const g = (id: ThemeId) => THEME_BY_ID.get(id)!.glyph;
+  const t = (id: LivingThemeId) =>
+    lang === 'HI'
+      ? LIVING_THEME_BY_ID.get(id)!.label.HI
+      : LIVING_THEME_BY_ID.get(id)!.label.EN;
+  const g = (id: LivingThemeId) => LIVING_THEME_BY_ID.get(id)!.glyph;
 
   return [
     { value: 'auto', label: lang === 'HI' ? 'ऑटो (स्मार्ट डिवाइस)' : 'Auto (Smart Device)', glyph: '🤖' },
-    { value: 'sakura', label: t('sakura'), glyph: g('sakura') },
-    { value: 'summer_solstice', label: t('summer_solstice'), glyph: g('summer_solstice') },
-    { value: 'monsoon', label: t('monsoon'), glyph: g('monsoon') },
-    { value: 'autumn_twilight', label: t('autumn_twilight'), glyph: g('autumn_twilight') },
-    { value: 'snow', label: t('snow'), glyph: g('snow') },
-    { value: 'midnight_starlight', label: t('midnight_starlight'), glyph: g('midnight_starlight') },
-    { value: 'sakura_snow_blend', label: t('sakura_snow_blend'), glyph: g('sakura_snow_blend') },
+    { value: 'sakura_whisper', label: t('sakura_whisper'), glyph: g('sakura_whisper') },
+    { value: 'golden_honey', label: t('golden_honey'), glyph: g('golden_honey') },
+    { value: 'lofi_rain_glass', label: t('lofi_rain_glass'), glyph: g('lofi_rain_glass') },
+    { value: 'amber_dusk', label: t('amber_dusk'), glyph: g('amber_dusk') },
+    { value: 'frost_pearl', label: t('frost_pearl'), glyph: g('frost_pearl') },
+    { value: 'starlight_firefly', label: t('starlight_firefly'), glyph: g('starlight_firefly') },
+    { value: 'twilight_duet', label: t('twilight_duet'), glyph: g('twilight_duet') },
     { value: 'off', label: lang === 'HI' ? 'बंद' : 'Off', glyph: '⭘' },
   ];
 }
@@ -58,12 +65,13 @@ export const VibeSwitcherPill: React.FC = () => {
 
   const options = buildOptions(lang);
   const currentOption = options.find((o) => o.value === mode);
-  const currentTheme = activeTheme === 'off' ? null : THEME_BY_ID.get(activeTheme as ThemeId);
+  const currentTheme =
+    activeTheme === 'off' ? null : LIVING_THEME_BY_ID.get(activeTheme as LivingThemeId);
 
   const close = useCallback(() => setOpen(false), []);
 
   const handleOptionSelect = useCallback(
-    (value: ThemeMode): void => {
+    (value: LivingThemeMode): void => {
       setMode(value);
       close();
     },
@@ -85,9 +93,7 @@ export const VibeSwitcherPill: React.FC = () => {
   // Outside click / ESC handling.
   useCallback((): (() => void) => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        close();
-      }
+      if (event.key === 'Escape') close();
     };
     const onClick = (event: MouseEvent): void => {
       const pill = pillRef.current;
@@ -108,7 +114,6 @@ export const VibeSwitcherPill: React.FC = () => {
     };
   }, [open, close]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Auto-summary chip text (never raw coordinates).
   const summaryChip = useCallback((): string => {
     if (mode === 'off') return lang === 'HI' ? 'बंद' : 'Off';
     if (mode !== 'auto') {
@@ -151,10 +156,9 @@ export const VibeSwitcherPill: React.FC = () => {
           ref={popoverRef}
           id={POPOVER_ID}
           role="menu"
-          aria-labelledby="veyra-vibe-pill"
+          aria-labelledby="veyra-living-vibe-pill"
           className="absolute right-0 mt-2 w-72 rounded-[20px] border border-white/10 bg-[#09070D]/90 backdrop-blur-2xl p-2 shadow-2xl z-40 text-xs"
         >
-          {/* Auto summary chip */}
           <div className="flex items-center gap-2 px-3 py-2 bg-white/[0.04] border border-white/5 rounded-lg mb-2">
             <span className="text-[10px] text-[#B8AEBF]">Sensing</span>
             <span className="flex-1 text-[10px] font-mono text-[#F8FAFC] truncate">
@@ -182,7 +186,6 @@ export const VibeSwitcherPill: React.FC = () => {
           </div>
 
           <div className="mt-3 border-t border-white/10 pt-2">
-            {/* Location opt-in toggle */}
             <button
               role="menuitemcheckbox"
               aria-checked={locationRefining}
@@ -190,12 +193,10 @@ export const VibeSwitcherPill: React.FC = () => {
               onClick={toggleLocation}
               className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left transition-colors hover:bg-white/[0.03]"
             >
-              <span className="w-5 text-center">
-                {locationRefining ? '📍' : '📍'}
-              </span>
+              <span className="w-5 text-center">📍</span>
               <div className="flex-1">
                 <div className="text-[10px] font-bold text-[#F8FAFC]">
-                  {lang === 'HI' ? 'अनुमानित स्थान से परिशोधित करें' : 'Refine with approximate location'}
+                  {lang === 'HI' ? 'अनुमानित क्षेत्र से परिशोधित करें' : 'Refine with approximate area'}
                 </div>
                 <div className="text-[9px] text-[#B8AEBF]">
                   {lang === 'HI'
@@ -219,16 +220,15 @@ export const VibeSwitcherPill: React.FC = () => {
                 className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-left text-[9px] text-red-300/70 hover:bg-red-500/10"
               >
                 <span className="w-5 text-center">🗑️</span>
-                <span>{lang === 'HI' ? 'स्थान हटाएं' : 'Clear location'}</span>
+                <span>{lang === 'HI' ? 'क्षेत्र हटाएं' : 'Clear area'}</span>
               </button>
             )}
 
-            {/* Privacy note */}
             <div className="mt-2 px-3 py-1.5">
               <p className="text-[9px] leading-tight text-[#8E8795]">
                 {lang === 'HI'
-                  ? 'डिवाइस घड़ी, मौसम और वैकल्पिक स्थानीय क्षेत्र का उपयोग करता है। लाइव मौसम सेंसर ऐप मोड में आ रहा है।'
-                  : 'Uses device clock, season & optional local area — live weather sensor coming in app mode.'}
+                  ? 'डिवाइस घड़ी, मौसम और वैकल्पिक स्थानीय क्षेत्र का उपयोग करता है। लाइव सेंसर मोड भविष्य के ऐप के लिए तैयार।'
+                  : 'Lives on your device clock & season · live sensor mode ready for future app.'}
               </p>
             </div>
           </div>

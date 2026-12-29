@@ -4,6 +4,7 @@ import { Award, Filter, Radar, Sparkles } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
 import { CompanionPortraitCard } from './CompanionPortraitCard';
 import { IsometricNcrRadar } from '../../design-system/IsometricNcrRadar';
+import { LivingMoodStrip } from '../../components/engagement/LivingMoodStrip';
 
 export const CustomerHomePage: React.FC = () => {
   const navigate = useNavigate();
@@ -31,6 +32,7 @@ export const CustomerHomePage: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <LivingMoodStrip />
       <section className="rounded-[28px] verya-glass p-5 sm:p-7 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-pink-300/15 border border-pink-200/25 text-[#FFB3D1]">
