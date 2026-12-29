@@ -16,13 +16,6 @@ const PORTAL_ROUTES: Record<AuthPortal, { reset: string; login: string; label: s
   admin: { reset: '/admin/reset-password', login: '/admin/login', label: 'Admin' },
 };
 
-// Explicit per-portal reset paths (never `${portal}/reset-password`).
-const RESET_PATHS: Record<AuthPortal, string> = {
-  customer: '/reset-password',
-  partner: '/partner/reset-password',
-  admin: '/admin/reset-password',
-};
-
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -277,7 +270,7 @@ const PasswordRecoveryFlow: React.FC<{
   onBack?: () => void;
   lang?: PortalLanguage;
 }> = ({ portal, onBack, lang = 'EN' }) => {
-  const { apiMode } = usePlatform();
+  const { apiMode, passwordRecoveryActive } = usePlatform();
   const [step, setStep] = useState<RecoveryStep>('email');
   const [email, setEmail] = useState('');
   const [verifiedEmail, setVerifiedEmail] = useState('');
@@ -291,23 +284,140 @@ const PasswordRecoveryFlow: React.FC<{
   const routes = PORTAL_ROUTES[portal];
   const isHindi = portal === 'customer' && lang === 'HI';
 
-  // Direct recovery-link support: if a recovery link (?code= / #access_token=)
-  // was already exchanged by the browser client (detectSessionInUrl: true),
-  // skip the OTP step and go straight to password reset. This avoids
-  // double-consuming the code and works alongside the OTP path.
+  // Direct recovery-link support: only transition to the password step when
+  // there is a real recovery signal — either PASSWORD_RECOVERY fired by
+  // resetPasswordForEmail (tracked via context) or a URL containing
+  // type=recovery / ?code= / #access_token. Never jump to password for an
+  // arbitrary logged-in session. Subscribes to auth state changes with a
+  // cancelled flag so detectSessionInUrl completing after mount still
+  // transitions smoothly. Cleans up URL error params after reading them.
   useEffect(() => {
-    const checkExistingRecoverySession = async (): Promise<void> => {
-      if (step !== 'email') return;
-      const sb = getBrowserSupabase();
-      if (!sb) return;
+    let cancelled = false;
+    const sb = getBrowserSupabase();
+    if (!sb) return;
+
+    const readUrlRecoverySignal = (): boolean => {
+      const search = window.location.search;
+      const hash = window.location.hash;
+      return (
+        /[?&]type=recovery(?:&|$)/.test(search) ||
+        /[?&]code=/.test(search) ||
+        /[?&]type=recovery(?:&|$)/.test(hash) ||
+        /[?&]code=/.test(hash) ||
+        hash.includes('access_token')
+      );
+    };
+
+    const readUrlError = (): {
+      error?: string;
+      errorCode?: string;
+      errorDescription?: string;
+    } | null => {
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      const error = searchParams.get('error') || hashParams.get('error') || undefined;
+      const errorCode = searchParams.get('error_code') || hashParams.get('error_code') || undefined;
+      const errorDescription =
+        searchParams.get('error_description') || hashParams.get('error_description') || undefined;
+      if (!error && !errorCode && !errorDescription) return null;
+      return { error, errorCode, errorDescription };
+    };
+
+    const clearUrlParams = (paramsToRemove: string[]): void => {
+      try {
+        const url = new URL(window.location.href);
+        paramsToRemove.forEach((p) => url.searchParams.delete(p));
+        const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        let hashChanged = false;
+        paramsToRemove.forEach((p) => {
+          if (hash.has(p)) {
+            hash.delete(p);
+            hashChanged = true;
+          }
+        });
+        if (hashChanged) {
+          url.hash = hash.toString() ? `#${hash.toString()}` : '';
+        }
+        window.history.replaceState({}, '', url.toString());
+      } catch {
+        // URL cleanup is best-effort.
+      }
+    };
+
+    const hasUrlError = (): boolean => {
+      const err = readUrlError();
+      if (!err) return false;
+      const messageLower = `${err.error ?? ''} ${err.errorCode ?? ''} ${err.errorDescription ?? ''}`
+        .toLowerCase();
+      return (
+        messageLower.includes('otp_expired') ||
+        messageLower.includes('access_denied') ||
+        messageLower.includes('invalid_link') ||
+        messageLower.includes('expired')
+      );
+    };
+
+    const showUrlError = (): void => {
+      const err = readUrlError();
+      if (!err) return;
+      const messageLower = `${err.error ?? ''} ${err.errorCode ?? ''} ${err.errorDescription ?? ''}`
+        .toLowerCase();
+      const isExpiredOrDenied =
+        messageLower.includes('otp_expired') ||
+        messageLower.includes('access_denied') ||
+        messageLower.includes('invalid_link') ||
+        messageLower.includes('expired');
+      if (isExpiredOrDenied) {
+        setMessage(
+          isHindi
+            ? 'रिकवरी लिंक अमान्य या समाप्त हो चुका है। कृपया एक नया कोड या लिंक अनुरोध करें।'
+            : 'That recovery link is invalid or expired. Please request a new code or link.'
+        );
+        setStep('email');
+      }
+      // Clean up error params after reading them (best-effort).
+      const paramsToRemove = ['error', 'error_code', 'error_description'];
+      const hasAny = paramsToRemove.some(
+        (p) =>
+          window.location.search.includes(`${p}=`) || window.location.hash.includes(`${p}=`)
+      );
+      if (hasAny) clearUrlParams(paramsToRemove);
+    };
+
+    const transitionToPassword = async (): Promise<void> => {
+      if (cancelled) return;
+      // Require a real recovery signal before accepting any session.
+      if (!passwordRecoveryActive && !readUrlRecoverySignal()) return;
+      if (hasUrlError()) return;
       const { data } = await sb.auth.getSession();
+      if (cancelled) return;
       if (data?.session?.user && data.session.user.email) {
         setVerifiedEmail(data.session.user.email);
         setStep('password');
       }
     };
-    void checkExistingRecoverySession();
-  }, [step]);
+
+    // Handle URL errors immediately on mount.
+    showUrlError();
+
+    // Initial transition check (timeout lets detectSessionInUrl complete first).
+    const timer = window.setTimeout(transitionToPassword, 0);
+
+    // Subscribe to auth state changes so a late detectSessionInUrl exchange
+    // (or verifyOtp) still transitions to the password step.
+    const { data: listener } = sb.auth.onAuthStateChange((event) => {
+      if (cancelled) return;
+      if (event === 'SIGNED_IN' || event === 'PASSWORD_RECOVERY') {
+        void transitionToPassword();
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      listener.subscription.unsubscribe();
+    };
+  }, [passwordRecoveryActive, isHindi]);
 
   const submitEmail = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -331,7 +441,7 @@ const PasswordRecoveryFlow: React.FC<{
     }
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-        redirectTo: getCanonicalAuthRedirectUrl(RESET_PATHS[portal]),
+        redirectTo: getCanonicalAuthRedirectUrl(routes.reset),
       });
       if (error && isRateLimited(error)) {
         setMessage('Too many requests. Please wait before requesting another code.');

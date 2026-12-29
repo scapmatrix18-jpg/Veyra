@@ -281,6 +281,7 @@ interface PlatformContextValue {
   // Auth sessions (isolated per environment)
   authHydrating: boolean;
   adminHydrating: boolean;
+  passwordRecoveryActive: boolean;
   customerSession: CustomerProfile | null;
   partnerSessionUserId: string | null;
   adminAuthenticated: boolean;
@@ -461,6 +462,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const lastPartnerLookupRef = useRef<{ token: string; hasProfile: boolean } | null>(null);
   const partnerSignupInFlightRef = useRef<boolean>(false);
   const passwordRecoveryActiveRef = useRef<boolean>(false);
+  const [passwordRecoveryActive, setPasswordRecoveryActive] = useState<boolean>(false);
   const publicCatalogInFlightRef = useRef<Promise<void> | null>(null);
 
   const runDeduplicatedHydration = useCallback(
@@ -1001,10 +1003,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const { data: authListener } = sb.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
         passwordRecoveryActiveRef.current = true;
+        setPasswordRecoveryActive(true);
         return;
       }
       if (event === 'SIGNED_OUT') {
         passwordRecoveryActiveRef.current = false;
+        setPasswordRecoveryActive(false);
       } else if (passwordRecoveryActiveRef.current) {
         return;
       }
@@ -3187,6 +3191,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         refreshPublicCatalog,
         authHydrating,
         adminHydrating,
+        passwordRecoveryActive,
         customerSession,
         partnerSessionUserId,
         adminAuthenticated,
