@@ -7,10 +7,11 @@
 2. `001a_preflight_audit.sql` (Read-only PASS/FAIL schema + legacy data gate).
 3. `001b_capture_pre_migration_baseline.sql` (Strictly one-time `ORIGINAL_PRE_002` baseline snapshot).
 4. `002_verya_additive_extensions.sql` (Transactional additive schema, `auth.users(id)` FKs, `btree_gist` overlap exclusion, RLS, hardened SQL grants).
-5. `003_verya_draft_settings_template.sql` (OPTIONAL — requires explicit owner approval; all 5 keys stay `PENDING_OWNER_APPROVAL` and disabled).
-6. `004_validate_migrations.sql` (Read-only PASS/FAIL assertion suite `A1`–`A8`).
-7. Emergency Rollback: `005_safe_non_destructive_rollback.sql` (freezes the 7 additive tables without deleting data).
-8. Forward Recovery: `006_recovery_unfreeze_v2.sql` (pre-checked unfreeze + controlled fixture probes).
+5. `004_validate_migrations.sql` (Read-only PASS/FAIL assertion suite `A1`–`A8`).
+6. Emergency Rollback: `005_safe_non_destructive_rollback.sql` (freezes the 7 additive tables without deleting data).
+7. Forward Recovery: `006_recovery_unfreeze_v2.sql` (pre-checked unfreeze + controlled fixture probes).
+
+> `003_verya_draft_settings_template.sql` has been moved out of the auto-run preview sequence to `supabase/manual/003_verya_draft_settings_template.sql`. It remains OPTIONAL and requires explicit owner approval; all 5 keys stay `PENDING_OWNER_APPROVAL` and disabled. It is no longer executed as part of `001a` → `006`, so it cannot trigger `ABORT 003` on Supabase Preview.
 
 ## Required Supabase Storage Buckets Setup (Manual Owner Step)
 Create two buckets in **Supabase Dashboard -> Storage** (or via SQL below after backup):

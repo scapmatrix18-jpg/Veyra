@@ -926,17 +926,22 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const user = session.user;
       const appMeta = (user.app_metadata || {}) as Record<string, unknown>;
       const userMeta = (user.user_metadata || {}) as Record<string, unknown>;
-      const role = appMeta.role;
+      // Normalize app_metadata.role (server-controlled, never user_metadata) so
+      // lowercase provisioning (e.g. 'admin') cannot silently demote to CUSTOMER.
+      const role =
+        typeof appMeta.role === 'string' ? appMeta.role.trim().toUpperCase() : '';
+      const adminRoleRaw =
+        typeof appMeta.admin_role === 'string' ? appMeta.admin_role.trim().toUpperCase() : '';
 
       await runDeduplicatedHydration(token, async () => {
         if (!active) return;
 
-        if (role === 'ADMIN' || isStaffRole(role) || isStaffRole(appMeta.admin_role)) {
+        if (role === 'ADMIN' || isStaffRole(role) || isStaffRole(adminRoleRaw)) {
           setCustomerSessionRaw(null);
           setPartnerSessionUserId(null);
           setAdminAuthenticated(true);
           const sub =
-            parseAdminSubRole(appMeta.admin_role)
+            parseAdminSubRole(adminRoleRaw)
             || (typeof role === 'string' ? parseAdminSubRole(role) : null)
             || (role === 'ADMIN' ? 'SUPER_ADMIN' : null);
           if (sub) setAdminSubRole(sub);

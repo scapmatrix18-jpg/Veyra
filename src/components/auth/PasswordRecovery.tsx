@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { getBrowserSupabase } from '../../services/supabaseClient';
+import { getCanonicalAuthRedirectUrl } from '../../services/authRedirect';
 import { usePlatform } from '../../context/PlatformContext';
 import { BlossomButton } from '../../design-system/BlossomButton';
 
@@ -13,6 +14,13 @@ const PORTAL_ROUTES: Record<AuthPortal, { reset: string; login: string; label: s
   customer: { reset: '/reset-password', login: '/login', label: 'Customer' },
   partner: { reset: '/partner/reset-password', login: '/partner/login', label: 'Partner' },
   admin: { reset: '/admin/reset-password', login: '/admin/login', label: 'Admin' },
+};
+
+// Explicit per-portal reset paths (never `${portal}/reset-password`).
+const RESET_PATHS: Record<AuthPortal, string> = {
+  customer: '/reset-password',
+  partner: '/partner/reset-password',
+  admin: '/admin/reset-password',
 };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -283,6 +291,24 @@ const PasswordRecoveryFlow: React.FC<{
   const routes = PORTAL_ROUTES[portal];
   const isHindi = portal === 'customer' && lang === 'HI';
 
+  // Direct recovery-link support: if a recovery link (?code= / #access_token=)
+  // was already exchanged by the browser client (detectSessionInUrl: true),
+  // skip the OTP step and go straight to password reset. This avoids
+  // double-consuming the code and works alongside the OTP path.
+  useEffect(() => {
+    const checkExistingRecoverySession = async (): Promise<void> => {
+      if (step !== 'email') return;
+      const sb = getBrowserSupabase();
+      if (!sb) return;
+      const { data } = await sb.auth.getSession();
+      if (data?.session?.user && data.session.user.email) {
+        setVerifiedEmail(data.session.user.email);
+        setStep('password');
+      }
+    };
+    void checkExistingRecoverySession();
+  }, [step]);
+
   const submitEmail = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setMessage('');
@@ -304,7 +330,9 @@ const PasswordRecoveryFlow: React.FC<{
       return;
     }
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail);
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo: getCanonicalAuthRedirectUrl(RESET_PATHS[portal]),
+      });
       if (error && isRateLimited(error)) {
         setMessage('Too many requests. Please wait before requesting another code.');
         return;
