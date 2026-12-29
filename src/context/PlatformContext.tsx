@@ -8,7 +8,6 @@ import React, {
   useState,
 } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { getCanonicalAuthRedirectUrl } from '../services/authRedirect';
 import {
   SEED_AUDIT_LOGS,
   SEED_AVAILABILITY,
@@ -282,6 +281,7 @@ interface PlatformContextValue {
   // Auth sessions (isolated per environment)
   authHydrating: boolean;
   adminHydrating: boolean;
+  passwordRecoveryActive: boolean;
   customerSession: CustomerProfile | null;
   partnerSessionUserId: string | null;
   adminAuthenticated: boolean;
@@ -296,7 +296,7 @@ interface PlatformContextValue {
     phone: string;
     password?: string;
     ageConfirmed: boolean;
-  }) => Promise<boolean>;
+  }) => Promise<boolean | 'verification_required'>;
   logoutCustomer: () => Promise<void>;
   updateCustomerPrefs: (notifBooking: boolean, notifSafety: boolean) => void;
   createCustomerBooking: (params: {
@@ -336,7 +336,7 @@ interface PlatformContextValue {
     bio: string;
     email?: string;
     password?: string;
-  }) => Promise<boolean>;
+  }) => Promise<boolean | 'verification_required'>;
   savePartnerRate: (hourlyRateINR: number) => Promise<boolean>;
   savePartnerProfile: (bio: string, boundaries: string) => Promise<boolean>;
   togglePartnerBookable: () => Promise<boolean>;
@@ -461,6 +461,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const hydrationLockRef = useRef<{ token: string; promise: Promise<void> } | null>(null);
   const lastPartnerLookupRef = useRef<{ token: string; hasProfile: boolean } | null>(null);
   const partnerSignupInFlightRef = useRef<boolean>(false);
+  const passwordRecoveryActiveRef = useRef<boolean>(false);
+  const [passwordRecoveryActive, setPasswordRecoveryActive] = useState<boolean>(false);
   const publicCatalogInFlightRef = useRef<Promise<void> | null>(null);
 
   const runDeduplicatedHydration = useCallback(
@@ -926,17 +928,22 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const user = session.user;
       const appMeta = (user.app_metadata || {}) as Record<string, unknown>;
       const userMeta = (user.user_metadata || {}) as Record<string, unknown>;
-      const role = appMeta.role;
+      // Normalize app_metadata.role (server-controlled, never user_metadata) so
+      // lowercase provisioning (e.g. 'admin') cannot silently demote to CUSTOMER.
+      const role =
+        typeof appMeta.role === 'string' ? appMeta.role.trim().toUpperCase() : '';
+      const adminRoleRaw =
+        typeof appMeta.admin_role === 'string' ? appMeta.admin_role.trim().toUpperCase() : '';
 
       await runDeduplicatedHydration(token, async () => {
         if (!active) return;
 
-        if (role === 'ADMIN' || isStaffRole(role) || isStaffRole(appMeta.admin_role)) {
+        if (role === 'ADMIN' || isStaffRole(role) || isStaffRole(adminRoleRaw)) {
           setCustomerSessionRaw(null);
           setPartnerSessionUserId(null);
           setAdminAuthenticated(true);
           const sub =
-            parseAdminSubRole(appMeta.admin_role)
+            parseAdminSubRole(adminRoleRaw)
             || (typeof role === 'string' ? parseAdminSubRole(role) : null)
             || (role === 'ADMIN' ? 'SUPER_ADMIN' : null);
           if (sub) setAdminSubRole(sub);
@@ -993,7 +1000,18 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (active) setAuthHydrating(false);
       });
 
-    const { data: authListener } = sb.auth.onAuthStateChange((_event, session) => {
+    const { data: authListener } = sb.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        passwordRecoveryActiveRef.current = true;
+        setPasswordRecoveryActive(true);
+        return;
+      }
+      if (event === 'SIGNED_OUT') {
+        passwordRecoveryActiveRef.current = false;
+        setPasswordRecoveryActive(false);
+      } else if (passwordRecoveryActiveRef.current) {
+        return;
+      }
       void applySession(session);
     });
 
@@ -1133,7 +1151,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     phone: string;
     password?: string;
     ageConfirmed: boolean;
-  }): Promise<boolean> => {
+  }): Promise<boolean | 'verification_required'> => {
     if (!params.ageConfirmed) {
       notify('error', '400 Age Gate', 'You must confirm 18+ eligibility.');
       return false;
@@ -1159,13 +1177,13 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             phone: params.phone.trim(),
             age_verified: true,
           },
-          emailRedirectTo: getCanonicalAuthRedirectUrl('/login'),
         },
       });
       if (error || !data.user) {
         notify('error', '400 Registration Failed', error?.message || 'Unable to register.');
         return false;
       }
+      if (!data.session?.access_token) return 'verification_required';
       const created = normalizeCustomer({
         auth_user_id: data.user.id,
         full_name: params.fullName.trim(),
@@ -1980,7 +1998,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     bio: string;
     email?: string;
     password?: string;
-  }): Promise<boolean> => {
+  }): Promise<boolean | 'verification_required'> => {
     const rule = guardrails[params.tier];
     if (
       !Number.isFinite(params.hourlyRateINR) ||
@@ -2043,7 +2061,6 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               data: {
                 full_name: params.name.trim(),
               },
-              emailRedirectTo: getCanonicalAuthRedirectUrl('/partner/login'),
             },
           });
 
@@ -2057,12 +2074,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
 
           if (!signUpData.session?.access_token) {
-            notify(
-              'info',
-              '202 Confirm Email',
-              'Verification email sent. Confirm your email, then sign in on Partner Login to finish onboarding.'
-            );
-            return false;
+            return 'verification_required';
           }
 
           accessToken = signUpData.session.access_token;
@@ -3179,6 +3191,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         refreshPublicCatalog,
         authHydrating,
         adminHydrating,
+        passwordRecoveryActive,
         customerSession,
         partnerSessionUserId,
         adminAuthenticated,

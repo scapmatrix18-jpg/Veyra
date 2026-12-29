@@ -74,7 +74,11 @@ export async function verifyBearerUser(
 
   const appMeta = (data.user.app_metadata || {}) as Record<string, unknown>;
   const userMeta = (data.user.user_metadata || {}) as Record<string, unknown>;
-  const rawRole = appMeta.role;
+  // Normalize app_metadata.role (server-controlled, never user_metadata) so
+  // lowercase provisioning (e.g. 'admin') is promoted instead of silently
+  // demoted to CUSTOMER -> 403 on admin endpoints.
+  const rawRole =
+    typeof appMeta.role === 'string' ? appMeta.role.trim().toUpperCase() : '';
   const role: AppRole =
     rawRole === 'ADMIN' || rawRole === 'PARTNER' || rawRole === 'CUSTOMER'
       ? rawRole
