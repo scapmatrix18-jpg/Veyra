@@ -1,9 +1,25 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Award, Filter, Radar, Sparkles } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
 import { CompanionPortraitCard } from './CompanionPortraitCard';
 import { IsometricNcrRadar } from '../../design-system/IsometricNcrRadar';
+import { LivingMoodStrip } from '../../components/engagement/LivingMoodStrip';
+import type { MoodId } from '../../context/AmbientVibeContext';
+
+const MOOD_ACTIVITY_KEYWORDS: Record<MoodId, string[]> = {
+  quiet_coffee: ['Coffee', 'Conversation'],
+  evening_walk: ['Walk', 'City Walk'],
+  books_talk: ['Books', 'Talk'],
+  surprise_me: [],
+};
+
+const MOOD_LABELS: Record<MoodId, string> = {
+  quiet_coffee: 'Quiet Coffee',
+  evening_walk: 'Evening Walk',
+  books_talk: 'Books & Talk',
+  surprise_me: 'Surprise Me',
+};
 
 export const CustomerHomePage: React.FC = () => {
   const navigate = useNavigate();
@@ -19,6 +35,20 @@ export const CustomerHomePage: React.FC = () => {
   const [viewMode, setViewMode] = useState<'cards' | 'radar'>('cards');
   const [radarSelectedId, setRadarSelectedId] = useState<string>('comp-1');
   const [shortlisted, setShortlisted] = useState<string[]>(['comp-1']);
+  const [activeMoodFilter, setActiveMoodFilter] = useState<MoodId | null>(null);
+
+  const filteredCompanions = useMemo(() => {
+    if (!activeMoodFilter || activeMoodFilter === 'surprise_me') {
+      return publicCatalogCompanions;
+    }
+    const keywords = MOOD_ACTIVITY_KEYWORDS[activeMoodFilter];
+    if (!keywords || keywords.length === 0) return publicCatalogCompanions;
+    return publicCatalogCompanions.filter((c) =>
+      c.activities.some((activity) =>
+        keywords.some((kw) => activity.toLowerCase().includes(kw.toLowerCase())),
+      ),
+    );
+  }, [publicCatalogCompanions, activeMoodFilter]);
 
   const handleBook = (slug: string): void => {
     if (!customerSession) {
@@ -31,6 +61,7 @@ export const CustomerHomePage: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <LivingMoodStrip onMoodSelect={setActiveMoodFilter} />
       <section className="rounded-[28px] verya-glass p-5 sm:p-7 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-pink-300/15 border border-pink-200/25 text-[#FFB3D1]">
@@ -93,7 +124,7 @@ export const CustomerHomePage: React.FC = () => {
             className="h-10 px-4 rounded-full bg-white/[0.06] border border-pink-200/20 text-xs font-bold text-[#F8FAFC] flex items-center gap-1.5 hover:bg-white/10"
           >
             <Filter className="w-3.5 h-3.5 text-[#FF7EB6]" />
-            Filter Directory ({publicCatalogCompanions.length})
+            Filter Directory ({filteredCompanions.length})
           </Link>
         </div>
       </section>
@@ -101,28 +132,47 @@ export const CustomerHomePage: React.FC = () => {
       {viewMode === 'radar' ? (
         <IsometricNcrRadar
           activeVenues={activeVenues}
-          companions={publicCatalogCompanions}
+          companions={filteredCompanions}
           selectedCompId={radarSelectedId}
           onSelectCompanion={setRadarSelectedId}
           onOpenProfile={(slug) => navigate(`/companions/${slug}`)}
           onStartBooking={(comp) => handleBook(comp.slug)}
         />
       ) : (
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {publicCatalogCompanions.map((comp) => (
-            <CompanionPortraitCard
-              key={comp.id}
-              companion={comp}
-              shortlisted={shortlisted.includes(comp.id)}
-              onToggleShortlist={(id) =>
-                setShortlisted((prev) =>
-                  prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-                )
-              }
-              onBook={(c) => handleBook(c.slug)}
-            />
-          ))}
-        </section>
+        <>
+          {activeMoodFilter &&
+          activeMoodFilter !== 'surprise_me' &&
+          filteredCompanions.length === 0 ? (
+            <section className="rounded-[28px] verya-glass p-5 sm:p-7 text-center space-y-3">
+              <p className="text-xs text-[#B8AEBF]">
+                No companions match the {MOOD_LABELS[activeMoodFilter]} mood right now.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveMoodFilter(null)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-white/10 text-[11px] font-bold text-[#F8FAFC] hover:bg-white/10 transition-colors"
+              >
+                Show all
+              </button>
+            </section>
+          ) : (
+            <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredCompanions.map((comp) => (
+                <CompanionPortraitCard
+                  key={comp.id}
+                  companion={comp}
+                  shortlisted={shortlisted.includes(comp.id)}
+                  onToggleShortlist={(id) =>
+                    setShortlisted((prev) =>
+                      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+                    )
+                  }
+                  onBook={(c) => handleBook(c.slug)}
+                />
+              ))}
+            </section>
+          )}
+        </>
       )}
     </div>
   );

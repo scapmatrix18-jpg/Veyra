@@ -26,6 +26,24 @@
   initial-value: rgba(244, 114, 182, 0.15);
 }
 
+@property --veyra-surface-tint {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(244, 114, 182, 0.03);
+}
+
+@property --veyra-text-primary {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f8fafc;
+}
+
+@property --veyra-text-muted {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #b8aebf;
+}
+
 @layer base {
   html,
   body {
@@ -46,13 +64,6 @@
     --veyra-aura-secondary 2.5s ease,
     --veyra-glass-border 2.5s ease,
     --veyra-accent-glow 2.5s ease;
-}
-
-:root[data-vibe='blend'] {
-  --veyra-aura-primary: rgba(201, 150, 206, 0.1);
-  --veyra-aura-secondary: rgba(179, 202, 241, 0.08);
-  --veyra-glass-border: rgba(220, 206, 234, 0.18);
-  --veyra-accent-glow: rgba(197, 183, 236, 0.12);
 }
 
 :root[data-vibe='snow'] {
