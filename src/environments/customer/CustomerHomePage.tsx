@@ -1,10 +1,18 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Award, Filter, Radar, Sparkles } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
 import { CompanionPortraitCard } from './CompanionPortraitCard';
 import { IsometricNcrRadar } from '../../design-system/IsometricNcrRadar';
 import { LivingMoodStrip } from '../../components/engagement/LivingMoodStrip';
+import type { MoodId } from '../../context/AmbientVibeContext';
+
+const MOOD_ACTIVITY_KEYWORDS: Record<MoodId, string[]> = {
+  quiet_coffee: ['Coffee', 'Conversation'],
+  evening_walk: ['Walk', 'City Walk'],
+  books_talk: ['Books', 'Talk'],
+  surprise_me: [],
+};
 
 export const CustomerHomePage: React.FC = () => {
   const navigate = useNavigate();
@@ -20,6 +28,20 @@ export const CustomerHomePage: React.FC = () => {
   const [viewMode, setViewMode] = useState<'cards' | 'radar'>('cards');
   const [radarSelectedId, setRadarSelectedId] = useState<string>('comp-1');
   const [shortlisted, setShortlisted] = useState<string[]>(['comp-1']);
+  const [activeMoodFilter, setActiveMoodFilter] = useState<MoodId | null>(null);
+
+  const filteredCompanions = useMemo(() => {
+    if (!activeMoodFilter || activeMoodFilter === 'surprise_me') {
+      return publicCatalogCompanions;
+    }
+    const keywords = MOOD_ACTIVITY_KEYWORDS[activeMoodFilter];
+    if (!keywords || keywords.length === 0) return publicCatalogCompanions;
+    return publicCatalogCompanions.filter((c) =>
+      c.activities.some((activity) =>
+        keywords.some((kw) => activity.toLowerCase().includes(kw.toLowerCase())),
+      ),
+    );
+  }, [publicCatalogCompanions, activeMoodFilter]);
 
   const handleBook = (slug: string): void => {
     if (!customerSession) {
@@ -32,7 +54,7 @@ export const CustomerHomePage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <LivingMoodStrip />
+      <LivingMoodStrip onMoodSelect={setActiveMoodFilter} />
       <section className="rounded-[28px] verya-glass p-5 sm:p-7 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-pink-300/15 border border-pink-200/25 text-[#FFB3D1]">
@@ -95,7 +117,7 @@ export const CustomerHomePage: React.FC = () => {
             className="h-10 px-4 rounded-full bg-white/[0.06] border border-pink-200/20 text-xs font-bold text-[#F8FAFC] flex items-center gap-1.5 hover:bg-white/10"
           >
             <Filter className="w-3.5 h-3.5 text-[#FF7EB6]" />
-            Filter Directory ({publicCatalogCompanions.length})
+            Filter Directory ({filteredCompanions.length})
           </Link>
         </div>
       </section>
@@ -103,7 +125,7 @@ export const CustomerHomePage: React.FC = () => {
       {viewMode === 'radar' ? (
         <IsometricNcrRadar
           activeVenues={activeVenues}
-          companions={publicCatalogCompanions}
+          companions={filteredCompanions}
           selectedCompId={radarSelectedId}
           onSelectCompanion={setRadarSelectedId}
           onOpenProfile={(slug) => navigate(`/companions/${slug}`)}
@@ -111,7 +133,7 @@ export const CustomerHomePage: React.FC = () => {
         />
       ) : (
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {publicCatalogCompanions.map((comp) => (
+          {filteredCompanions.map((comp) => (
             <CompanionPortraitCard
               key={comp.id}
               companion={comp}

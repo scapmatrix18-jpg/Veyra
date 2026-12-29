@@ -61,7 +61,9 @@ const THEME_STAMP_GLYPHS: Record<string, string> = {
   twilight_duet: '🌸❄️',
 };
 
-export const LivingMoodStrip: React.FC = () => {
+export const LivingMoodStrip: React.FC<{
+  onMoodSelect?: (moodId: MoodId) => void;
+}> = ({ onMoodSelect }) => {
   const { lang } = usePlatform();
   const {
     activeTheme,
@@ -83,13 +85,15 @@ export const LivingMoodStrip: React.FC = () => {
   const handleMood = useCallback((moodId: MoodId): void => {
     setSelectedMood(moodId);
     selectMood(moodId);
-  }, [selectMood]);
+    onMoodSelect?.(moodId);
+  }, [selectMood, onMoodSelect]);
 
   const handleSurprise = useCallback((): void => {
     const random = MOOD_CHIPS[Math.floor(Math.random() * MOOD_CHIPS.length)];
     setSelectedMood(random.id);
     selectMood(random.id);
-  }, [selectMood]);
+    onMoodSelect?.(random.id);
+  }, [selectMood, onMoodSelect]);
 
   const toggleTray = useCallback((): void => {
     setShowTray((prev) => !prev);

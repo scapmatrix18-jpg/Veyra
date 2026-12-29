@@ -299,12 +299,14 @@ const PasswordRecoveryFlow: React.FC<{
     const readUrlRecoverySignal = (): boolean => {
       const search = window.location.search;
       const hash = window.location.hash;
+      const hashParams = new URLSearchParams(hash.replace(/^#/, ''));
       return (
         /[?&]type=recovery(?:&|$)/.test(search) ||
         /[?&]code=/.test(search) ||
         /[?&]type=recovery(?:&|$)/.test(hash) ||
         /[?&]code=/.test(hash) ||
-        hash.includes('access_token')
+        hashParams.get('type') === 'recovery' ||
+        hashParams.get('code') != null
       );
     };
 
@@ -357,9 +359,9 @@ const PasswordRecoveryFlow: React.FC<{
       );
     };
 
-    const showUrlError = (): void => {
+    const showUrlError = (): boolean => {
       const err = readUrlError();
-      if (!err) return;
+      if (!err) return false;
       const messageLower = `${err.error ?? ''} ${err.errorCode ?? ''} ${err.errorDescription ?? ''}`
         .toLowerCase();
       const isExpiredOrDenied =
@@ -382,6 +384,7 @@ const PasswordRecoveryFlow: React.FC<{
           window.location.search.includes(`${p}=`) || window.location.hash.includes(`${p}=`)
       );
       if (hasAny) clearUrlParams(paramsToRemove);
+      return isExpiredOrDenied;
     };
 
     const transitionToPassword = async (): Promise<void> => {
@@ -397,8 +400,11 @@ const PasswordRecoveryFlow: React.FC<{
       }
     };
 
-    // Handle URL errors immediately on mount.
-    showUrlError();
+    // Handle URL errors immediately on mount. If an error was found and cleared,
+    // do not proceed to the password step.
+    if (showUrlError()) {
+      return;
+    }
 
     // Initial transition check (timeout lets detectSessionInUrl complete first).
     const timer = window.setTimeout(transitionToPassword, 0);

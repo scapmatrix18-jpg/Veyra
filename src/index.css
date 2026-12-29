@@ -66,13 +66,6 @@
     --veyra-accent-glow 2.5s ease;
 }
 
-:root[data-vibe='blend'] {
-  --veyra-aura-primary: rgba(201, 150, 206, 0.1);
-  --veyra-aura-secondary: rgba(179, 202, 241, 0.08);
-  --veyra-glass-border: rgba(220, 206, 234, 0.18);
-  --veyra-accent-glow: rgba(197, 183, 236, 0.12);
-}
-
 :root[data-vibe='snow'] {
   --veyra-aura-primary: rgba(147, 197, 253, 0.12);
   --veyra-aura-secondary: rgba(219, 234, 254, 0.08);
