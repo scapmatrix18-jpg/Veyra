@@ -14,6 +14,13 @@ const MOOD_ACTIVITY_KEYWORDS: Record<MoodId, string[]> = {
   surprise_me: [],
 };
 
+const MOOD_LABELS: Record<MoodId, string> = {
+  quiet_coffee: 'Quiet Coffee',
+  evening_walk: 'Evening Walk',
+  books_talk: 'Books & Talk',
+  surprise_me: 'Surprise Me',
+};
+
 export const CustomerHomePage: React.FC = () => {
   const navigate = useNavigate();
   const {
@@ -132,21 +139,40 @@ export const CustomerHomePage: React.FC = () => {
           onStartBooking={(comp) => handleBook(comp.slug)}
         />
       ) : (
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredCompanions.map((comp) => (
-            <CompanionPortraitCard
-              key={comp.id}
-              companion={comp}
-              shortlisted={shortlisted.includes(comp.id)}
-              onToggleShortlist={(id) =>
-                setShortlisted((prev) =>
-                  prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-                )
-              }
-              onBook={(c) => handleBook(c.slug)}
-            />
-          ))}
-        </section>
+        <>
+          {activeMoodFilter &&
+          activeMoodFilter !== 'surprise_me' &&
+          filteredCompanions.length === 0 ? (
+            <section className="rounded-[28px] verya-glass p-5 sm:p-7 text-center space-y-3">
+              <p className="text-xs text-[#B8AEBF]">
+                No companions match the {MOOD_LABELS[activeMoodFilter]} mood right now.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveMoodFilter(null)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-white/10 text-[11px] font-bold text-[#F8FAFC] hover:bg-white/10 transition-colors"
+              >
+                Show all
+              </button>
+            </section>
+          ) : (
+            <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredCompanions.map((comp) => (
+                <CompanionPortraitCard
+                  key={comp.id}
+                  companion={comp}
+                  shortlisted={shortlisted.includes(comp.id)}
+                  onToggleShortlist={(id) =>
+                    setShortlisted((prev) =>
+                      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+                    )
+                  }
+                  onBook={(c) => handleBook(c.slug)}
+                />
+              ))}
+            </section>
+          )}
+        </>
       )}
     </div>
   );

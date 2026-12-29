@@ -306,7 +306,7 @@ const PasswordRecoveryFlow: React.FC<{
         /[?&]type=recovery(?:&|$)/.test(hash) ||
         /[?&]code=/.test(hash) ||
         hashParams.get('type') === 'recovery' ||
-        hashParams.get('code') != null
+        Boolean(hashParams.get('code'))
       );
     };
 
