@@ -7,6 +7,17 @@ interface MemoryBucket {
 
 const memoryStore = new Map<string, MemoryBucket>();
 
+/**
+ * Lazily prune expired in-memory buckets so long-running servers do not leak
+ * entries for one-off subjects (e.g. IP-based rate limits).
+ */
+function pruneMemoryStore(): void {
+  const now = Date.now();
+  for (const [key, bucket] of memoryStore.entries()) {
+    if (now >= bucket.resetAt) memoryStore.delete(key);
+  }
+}
+
 export function getClientIp(req: VercelRequest): string {
   const fwd = req.headers['x-forwarded-for'];
   if (typeof fwd === 'string' && fwd.length > 0) {
@@ -27,24 +38,24 @@ export async function enforceRateLimit(
 
   if (upstashUrl && upstashToken) {
     try {
-      const incrResp = await fetch(
-        `${upstashUrl.replace(/\/+$/, '')}/incr/${encodeURIComponent(bucketKey)}`,
-        {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${upstashToken}` },
-        }
-      );
-      const incrData = (await incrResp.json()) as { result?: number };
-      const count = Number(incrData.result || 1);
-      if (count === 1) {
-        await fetch(
-          `${upstashUrl.replace(/\/+$/, '')}/expire/${encodeURIComponent(bucketKey)}/${options.windowSeconds}`,
-          {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${upstashToken}` },
-          }
-        );
-      }
+      const base = upstashUrl.replace(/\/+$/, '');
+      // Atomic pipeline: INCR + TTL in one round-trip (avoids the INCR→EXPIRE
+      // race where a key is incremented but never expires).
+      const pipeResp = await fetch(`${base}/pipeline`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${upstashToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify([
+          ['INCR', bucketKey],
+          ['EXPIRE', bucketKey, String(options.windowSeconds)],
+        ]),
+      });
+      const pipeData = (await pipeResp.json()) as {
+        result?: Array<{ result?: number }>;
+      };
+      const count = Number(pipeData.result?.[0]?.result || 1);
       if (count > options.limit) {
         res.setHeader('Retry-After', String(options.windowSeconds));
         res.status(429).json({
@@ -61,6 +72,7 @@ export async function enforceRateLimit(
 
   const now = Date.now();
   const windowMs = options.windowSeconds * 1000;
+  pruneMemoryStore();
   const current = memoryStore.get(bucketKey);
 
   if (!current || now >= current.resetAt) {

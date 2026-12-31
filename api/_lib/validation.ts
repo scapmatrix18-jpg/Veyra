@@ -4,7 +4,7 @@ export const UUID_REGEX =
 export const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 export const TIME_24H_REGEX = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 export const UNSAFE_CHAT_REGEX =
-  /(\b\d{10}\b|\+91|whatsapp|insta|instagram|telegram|hotel|private\s*room|flat|apartment|call\s*me)/i;
+  /(?:\b\d{10}\b|\+91|\b(?:whatsapp|insta|instagram|telegram|hotel)\b|private\s*room|\bflat\b|\bapartment\b|call\s*me)/i;
 
 export function isValidUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID_REGEX.test(value.trim());

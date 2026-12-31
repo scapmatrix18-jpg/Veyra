@@ -9,7 +9,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     return;
   }
 
-  const { url, serviceKey, urlSource, keySource } = resolveSupabaseAdminEnv();
+  const { url, serviceKey } = resolveSupabaseAdminEnv();
   const hasSupabaseUrl = Boolean(url);
   const hasServiceRoleKey = Boolean(serviceKey);
 
@@ -20,15 +20,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     try {
       const { error } = await getSupabaseAdmin().from('system_settings').select('key').limit(1);
       if (error) {
-        dbError = [error.code, error.message, error.hint].filter(Boolean).join(' | ');
+        // Log server-side only; never return raw DB details/hints to clients.
+        dbError = `[pg ${error.code}] ${error.message}`;
+        console.error('[health] DB ping failed:', dbError);
       } else {
         dbPingOk = true;
       }
     } catch (err) {
-      dbError = err instanceof Error ? err.message : String(err);
+      const message = err instanceof Error ? err.message : String(err);
+      console.error('[health] DB ping error:', message);
+      dbError = 'database unreachable';
     }
   } else {
-    dbError = 'Supabase admin env vars missing; DB ping skipped.';
+    console.error('[health] Supabase admin env vars missing; DB ping skipped.');
   }
 
   const ok = hasSupabaseUrl && hasServiceRoleKey && dbPingOk;
@@ -36,10 +40,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     ok,
     hasSupabaseUrl,
     hasServiceRoleKey,
-    supabaseUrlSource: urlSource,
-    serviceKeySource: keySource,
     dbPingOk,
-    dbError,
-    vercelEnv: process.env.VERCEL_ENV || null,
   });
 }

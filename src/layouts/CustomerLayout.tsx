@@ -8,6 +8,7 @@ import { VibeSwitcherPill } from '../components/ambient/VibeSwitcherPill';
 
 export const CustomerLayout: React.FC = () => {
   const {
+    apiMode,
     lang,
     setLang,
     customerSession,
@@ -21,7 +22,7 @@ export const CustomerLayout: React.FC = () => {
     ? bookings.filter(
         (b) =>
           (b.customer_user_id === customerSession.auth_user_id ||
-            b.customer_user_id === null) &&
+            (apiMode !== 'live' && b.customer_user_id === null)) &&
           ['PAYMENT_PENDING', 'CONFIRMED'].includes(b.status)
       ).length
     : 0;

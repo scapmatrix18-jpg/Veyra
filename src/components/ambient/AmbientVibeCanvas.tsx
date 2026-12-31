@@ -166,7 +166,12 @@ function randomIn([min, max]: [number, number]): number {
   return min + Math.random() * (max - min);
 }
 
-function makeParticle(kind: ParticleKind, colors: string[], index: number): Particle {
+function makeParticle(
+  kind: ParticleKind,
+  colors: string[],
+  index: number,
+  speedRange: [number, number],
+): Particle {
   const subKind =
     kind === 'blend' ? (index % 2 === 0 ? 'petal' : 'snow') : kind;
   return {
@@ -176,7 +181,7 @@ function makeParticle(kind: ParticleKind, colors: string[], index: number): Part
     y: Math.random(),
     depth: 0.35 + Math.random() * 0.65,
     size: subKind === 'snow' ? 1.2 + Math.random() * 3.2 : 4 + Math.random() * 8,
-    baseSpeed: randomIn([8, 16]),
+    baseSpeed: randomIn(speedRange),
     wind: (Math.random() - 0.5) * 20,
     sway: 6 + Math.random() * 20,
     phase: Math.random() * Math.PI * 2,
@@ -346,6 +351,7 @@ export const AmbientVibeCanvas: React.FC<{
         profile.kind === 'blend' ? 'petal' : profile.kind,
         profile.colors,
         0,
+        profile.speedRange,
       );
       ripple.x = nx;
       ripple.y = ny;
@@ -372,7 +378,7 @@ export const AmbientVibeCanvas: React.FC<{
         return;
       }
       particles = Array.from({ length: profile.count }, (_, i) =>
-        makeParticle(profile.kind, profile.colors, i),
+        makeParticle(profile.kind, profile.colors, i, profile.speedRange),
       );
       ripplePoolRef.current = [];
     };
@@ -432,7 +438,10 @@ export const AmbientVibeCanvas: React.FC<{
           context.rotate(time / 2000 + r.phase);
           drawPetal(context, rippleSize);
         } else if (r.kind === 'rain') {
-          context.strokeRect(-rippleSize * 0.5, -rippleSize * 0.5, rippleSize, rippleSize);
+          // Circular arc ring ripple for rain (not a filled square).
+          context.beginPath();
+          context.arc(0, 0, rippleSize, 0, Math.PI * 2);
+          context.stroke();
         } else {
           drawSnowflake(context, rippleSize);
         }
@@ -558,15 +567,16 @@ export const AmbientVibeCanvas: React.FC<{
     resize();
     window.addEventListener('resize', onResize, { passive: true });
     document.addEventListener('visibilitychange', onVisibilityChange);
-    reducedMotion.addEventListener('change', () => {
+    const onReducedMotionChange = (): void => {
       // rAF loop continues; render() checks reducedMotion.matches each frame.
-    });
+    };
+    reducedMotion.addEventListener('change', onReducedMotionChange);
 
     // Pointer listeners — passive where possible.
     window.addEventListener('pointermove', onPointerMove, { passive: true });
-    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
-    window.addEventListener('touchstart', onTouchStart, { passive: false });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
 
     if (reducedMotion.matches || mode === 'off' || !enabled) {
       render(performance.now());
@@ -579,13 +589,14 @@ export const AmbientVibeCanvas: React.FC<{
       frame = null;
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      reducedMotion.removeEventListener('change', onReducedMotionChange);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('touchstart', onTouchStart);
-      if (document.documentElement.dataset.vibe) {
-        delete document.documentElement.dataset.vibe;
-      }
+      // dataset.vibe is owned by AmbientVibeContext.applyThemeToRoot and is
+      // managed on every theme switch here; do not wipe it during theme
+      // transitions. Only clear the canvas pixels on teardown.
       context.clearRect(0, 0, width, height);
     };
   }, [enabled, activeTheme, mode, isAdmin]);

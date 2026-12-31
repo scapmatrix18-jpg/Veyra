@@ -11,6 +11,7 @@ import { ActiveBookingLocationTracker } from '../../components/ActiveBookingLoca
 export const CustomerBookingsPage: React.FC = () => {
   const navigate = useNavigate();
   const {
+    apiMode,
     customerSession,
     bookings,
     venues,
@@ -27,12 +28,14 @@ export const CustomerBookingsPage: React.FC = () => {
   const [rating, setRating] = useState<number>(5);
   const [reviewText, setReviewText] = useState<string>('');
 
-  // Strict verified-UUID isolation (own UUID or unlinked NULL only)
+  // Strict verified-UUID isolation. In live mode never expose unlinked legacy
+  // rows (customer_user_id === NULL) to arbitrary signed-in customers; the
+  // legacy-link notice stays scoped to demo mode / Admin /admin/account-links.
   const myBookings = customerSession
     ? bookings.filter(
         (b) =>
           b.customer_user_id === customerSession.auth_user_id ||
-          b.customer_user_id === null
+          (apiMode !== 'live' && b.customer_user_id === null)
       )
     : [];
 

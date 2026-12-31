@@ -35,7 +35,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   const supabase = getSupabaseAdmin();
   const { data: bk } = await supabase
     .from('bookings')
-    .select('id, customer_user_id, total_paise, status')
+    .select('id, customer_user_id, total_paise, status, razorpay_order_id, razorpay_payment_id')
     .eq('id', body.bookingId)
     .maybeSingle();
 
@@ -63,6 +63,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     return;
   }
 
+  // Reuse an existing unpaid Razorpay order for the same amount instead of
+  // creating a duplicate order on checkout retries. Amount changes supersede
+  // the previous order with a fresh one.
+  if (
+    bk.razorpay_order_id &&
+    !bk.razorpay_payment_id &&
+    ['PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(String(bk.status))
+  ) {
+    const { error: reuseErr } = await supabase
+      .from('bookings')
+      .update({ payment_provider: 'RAZORPAY', razorpay_order_id: bk.razorpay_order_id })
+      .eq('id', bk.id)
+      .eq('customer_user_id', actor.id);
+    if (reuseErr) {
+      res.status(500).json({ code: 'ORDER_REUSE_FAILED', error: 'Could not refresh booking order link.' });
+      return;
+    }
+    res.status(200).json({ orderId: bk.razorpay_order_id, amountPaise, currency: 'INR', keyId });
+    return;
+  }
+
   const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
   const orderResp = await fetch('https://api.razorpay.com/v1/orders', {
     method: 'POST',
@@ -84,11 +105,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     return;
   }
 
-  await supabase
+  const { data: updated, error: updErr } = await supabase
     .from('bookings')
     .update({ payment_provider: 'RAZORPAY', razorpay_order_id: orderJson.id })
     .eq('id', bk.id)
-    .eq('customer_user_id', actor.id);
+    .eq('customer_user_id', actor.id)
+    .select('id, razorpay_order_id')
+    .single();
+  if (updErr || !updated) {
+    res.status(500).json({ code: 'ORDER_LINK_FAILED', error: 'Could not link Razorpay order to booking.' });
+    return;
+  }
 
   res.status(200).json({
     orderId: orderJson.id,

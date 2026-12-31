@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { applyStrictCors } from '../../_lib/cors.js';
 import { requireAdmin } from '../../_lib/auth.js';
@@ -6,6 +5,7 @@ import { enforceRateLimit } from '../../_lib/rateLimit.js';
 import { getSupabaseAdmin } from '../../_lib/supabaseAdmin.js';
 import { sendDbError } from '../../_lib/http.js';
 import { writeAuditLog } from '../../_lib/audit.js';
+import { validateVenueInput } from '../../_lib/venue.js';
 import { isNonEmptyString, parseJsonBody } from '../../_lib/validation.js';
 
 const ALLOWED_SETTINGS_KEYS = [
@@ -92,37 +92,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
 
   if (body.action === 'UPSERT_VENUE' && body.venue) {
-    if (
-      !isNonEmptyString(body.venue.name, 2, 120) ||
-      !isNonEmptyString(body.venue.locality, 2, 80) ||
-      !isNonEmptyString(body.venue.address, 4, 240)
-    ) {
-      res.status(400).json({ code: 'INVALID_VENUE', error: 'Venue name, locality, and public street address are required.' });
+    const validated = validateVenueInput(body.venue);
+    if (!validated.ok) {
+      res.status(validated.status).json({ code: validated.code, error: validated.error });
       return;
     }
-    const venueId = isNonEmptyString(body.venue.id, 2, 60)
-      ? body.venue.id.trim()
-      : `ven-${crypto.randomBytes(3).toString('hex')}`;
 
     const { data: saved, error } = await supabase
       .from('approved_venues')
-      .upsert(
-        {
-          id: venueId,
-          name: body.venue.name.trim(),
-          locality: body.venue.locality.trim(),
-          address: body.venue.address.trim(),
-          category: isNonEmptyString(body.venue.category, 2, 80) ? body.venue.category.trim() : 'Commercial Plaza',
-          active: body.venue.active !== false,
-          lat: body.venue.lat ?? null,
-          lng: body.venue.lng ?? null,
-          geofence_radius_m:
-            body.venue.geofence_radius_m == null
-              ? 300
-              : Number(body.venue.geofence_radius_m),
-        },
-        { onConflict: 'id' }
-      )
+      .upsert(validated.venue, { onConflict: 'id' })
       .select('*')
       .single();
 
@@ -135,7 +113,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       actor: admin.email || admin.id,
       role: 'SUPER_ADMIN',
       action: 'UPSERT_APPROVED_VENUE',
-      entity: `${venueId} (${body.venue.name.trim()})`,
+      entity: `${validated.venue.id} (${validated.venue.name})`,
     });
     res.status(200).json({ venue: saved });
     return;

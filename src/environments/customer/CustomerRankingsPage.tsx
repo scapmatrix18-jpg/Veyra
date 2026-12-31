@@ -1,6 +1,7 @@
 import React from 'react';
 import { Award } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
+import { formatRating } from '../../services/pricing';
 
 export const CustomerRankingsPage: React.FC = () => {
   const { rankingConfig, publicCatalogCompanions } = usePlatform();
@@ -34,7 +35,7 @@ export const CustomerRankingsPage: React.FC = () => {
             #{idx + 1} {c.name} ({c.locality})
           </span>
           <span className="font-mono text-[#FFB3D1]">
-            {c.rating_avg.toFixed(1)}★ ({c.reviews_count} reviews)
+            {formatRating(c.rating_avg)}★ ({c.reviews_count} reviews)
           </span>
         </div>
       ))}

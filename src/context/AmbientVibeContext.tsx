@@ -107,7 +107,7 @@ function vibeDatasetValue(mode: LivingThemeMode, activeTheme: LivingThemeId | 'o
 export const AmbientVibeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [mode, setMode] = useState<LivingThemeMode>(readStoredMode);
   const [activeTheme, setActiveTheme] = useState<LivingThemeId | 'off'>(
-    mode === 'off' ? 'off' : (mode as LivingThemeId),
+    mode === 'off' ? 'off' : (mode === 'auto' ? 'sakura_whisper' : mode),
   );
   const [resolvedContext, setResolvedContext] = useState<SolarSignals | null>(null);
   const [autoTheme, setAutoTheme] = useState<AutoThemeResult | null>(null);

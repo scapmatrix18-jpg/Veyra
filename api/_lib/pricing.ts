@@ -5,6 +5,19 @@ export interface PricingConfig {
   platformCommissionPct: number;
 }
 
+/**
+ * Deterministic IST (+05:30) weekday for a YYYY-MM-DD booking date.
+ * Mirrors `Date.prototype.getDay()` (0 = Sun ... 6 = Sat) without relying on
+ * the local device timezone. Returns -1 for malformed dates.
+ */
+export function getISTWeekday(bookingDate: string): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(bookingDate));
+  if (!m) return -1;
+  const epochDay = Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000);
+  // 1970-01-01 was a Thursday (epochDay 0 -> 4 where 0 = Sun).
+  return (epochDay + 4) % 7;
+}
+
 export interface BookingLedgerPaise {
   subtotal_paise: number;
   travel_fee_paise: number;

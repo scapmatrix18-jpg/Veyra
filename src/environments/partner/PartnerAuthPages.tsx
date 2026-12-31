@@ -43,6 +43,11 @@ export const PartnerAuthPages: React.FC = () => {
   const [tier, setTier] = useState<CompanionTier>('Comfort');
   const [rate, setRate] = useState<string>('1199');
   const [bio, setBio] = useState<string>('');
+  const [ageGroup, setAgeGroup] = useState<string>('25');
+  const [gender, setGender] = useState<string>('Other');
+  const [languages, setLanguages] = useState<string>('English, Hindi');
+  const [activities, setActivities] = useState<string>('Coffee & conversation');
+  const [boundariesDraft, setBoundariesDraft] = useState<string>('Strictly public commercial venues only.');
 
   const cityOptions = activeCityNames.length > 0 ? activeCityNames : FALLBACK_CITIES;
 
@@ -100,6 +105,11 @@ export const PartnerAuthPages: React.FC = () => {
                 tier,
                 hourlyRateINR: Number(rate),
                 bio,
+                boundaries: boundariesDraft,
+                ageGroup,
+                gender,
+                languages: languages.split(',').map((s) => s.trim()).filter(Boolean),
+                activities: activities.split(',').map((s) => s.trim()).filter(Boolean),
                 email: targetEmail,
               });
               if (applied === true) {
@@ -136,6 +146,11 @@ export const PartnerAuthPages: React.FC = () => {
               tier,
               hourlyRateINR: Number(rate),
               bio,
+              boundaries: boundariesDraft,
+              ageGroup,
+              gender,
+              languages: languages.split(',').map((s) => s.trim()).filter(Boolean),
+              activities: activities.split(',').map((s) => s.trim()).filter(Boolean),
               email: apiMode === 'live' ? email : undefined,
               password: apiMode === 'live' ? password : undefined,
             });
@@ -208,6 +223,55 @@ export const PartnerAuthPages: React.FC = () => {
             placeholder="Public-venue hosting biography & approved interests..."
             className="w-full p-3 rounded-2xl bg-[#09070D]/80 border border-pink-200/20 text-xs text-[#F8FAFC]"
           />
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div>
+              <label className="block text-[10px] font-bold text-[#B8AEBF] mb-1">Age (18+)</label>
+              <input
+                required
+                type="number"
+                min="18"
+                value={ageGroup}
+                onChange={(e) => setAgeGroup(e.target.value)}
+                className="w-full h-11 px-3 rounded-2xl bg-[#09070D]/80 border border-pink-200/20 text-xs text-[#F8FAFC]"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold text-[#B8AEBF] mb-1">Gender</label>
+              <input
+                required
+                value={gender}
+                onChange={(e) => setGender(e.target.value)}
+                className="w-full h-11 px-3 rounded-2xl bg-[#09070D]/80 border border-pink-200/20 text-xs text-[#F8FAFC]"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold text-[#B8AEBF] mb-1">Languages (comma separated)</label>
+              <input
+                required
+                value={languages}
+                onChange={(e) => setLanguages(e.target.value)}
+                className="w-full h-11 px-3 rounded-2xl bg-[#09070D]/80 border border-pink-200/20 text-xs text-[#F8FAFC]"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold text-[#B8AEBF] mb-1">Activities (comma separated)</label>
+              <input
+                required
+                value={activities}
+                onChange={(e) => setActivities(e.target.value)}
+                className="w-full h-11 px-3 rounded-2xl bg-[#09070D]/80 border border-pink-200/20 text-xs text-[#F8FAFC]"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold text-[#B8AEBF] mb-1">Public-venue boundaries</label>
+              <input
+                required
+                value={boundariesDraft}
+                onChange={(e) => setBoundariesDraft(e.target.value)}
+                className="w-full h-11 px-3 rounded-2xl bg-[#09070D]/80 border border-pink-200/20 text-xs text-[#F8FAFC]"
+              />
+            </div>
+          </div>
           <BlossomButton type="submit" className="w-full">
             Submit Partner Application
           </BlossomButton>

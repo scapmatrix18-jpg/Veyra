@@ -14,10 +14,11 @@
  * No red notification dots, no guilt copy, no fake timers, no coercion.
  */
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Coffee, BookOpen, Sparkles, ChevronRight } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
 import { useAmbientVibe, type MoodId, type LivingThemeId } from '../../context/AmbientVibeContext';
+import { advanceGreetingSeed, pickFreshGreeting } from '../../theme/livingRetentionStore';
 
 const MOOD_CHIPS: ReadonlyArray<{
   id: MoodId;
@@ -69,7 +70,7 @@ export const LivingMoodStrip: React.FC<{
     activeTheme,
     resolvedContext,
     retention,
-    pickGreeting,
+    setMode,
     selectMood,
   } = useAmbientVibe();
 
@@ -80,7 +81,9 @@ export const LivingMoodStrip: React.FC<{
 
   const timePhase = resolvedContext?.timeOfDay ?? 'afternoon';
   const greetingTheme = activeTheme !== 'off' ? activeTheme : 'sakura_whisper';
-  const greeting = pickGreeting(greetingTheme, timePhase, lang);
+  // Deterministic greeting from the current seed — NO localStorage write
+  // during render (seed rotation happens in the effect below).
+  const greeting = pickFreshGreeting(greetingTheme, timePhase, lang, retention.greetingSeed);
 
   const handleMood = useCallback((moodId: MoodId): void => {
     setSelectedMood(moodId);
@@ -89,11 +92,20 @@ export const LivingMoodStrip: React.FC<{
   }, [selectMood, onMoodSelect]);
 
   const handleSurprise = useCallback((): void => {
-    const random = MOOD_CHIPS[Math.floor(Math.random() * MOOD_CHIPS.length)];
+    const pool = MOOD_CHIPS.filter((chip) => chip.id !== 'surprise_me');
+    const random = pool[Math.floor(Math.random() * pool.length)];
     setSelectedMood(random.id);
     selectMood(random.id);
     onMoodSelect?.(random.id);
   }, [selectMood, onMoodSelect]);
+
+  // Advance the greeting rotation after render so each cycle shows a fresh
+  // greeting without writing to localStorage during render.
+  useEffect(() => {
+    if (activeTheme !== 'off') {
+      void advanceGreetingSeed();
+    }
+  }, [activeTheme, timePhase, lang]);
 
   const toggleTray = useCallback((): void => {
     setShowTray((prev) => !prev);
@@ -126,7 +138,14 @@ export const LivingMoodStrip: React.FC<{
           aria-expanded={showTray}
           className="h-9 px-2.5 rounded-full text-[9px] font-bold text-[#B8AEBF] hover:text-[#F8FAFC] hover:bg-white/[0.04] transition-colors"
         >
-          {showTray ? 'मोड़ें' : 'मोहरें'} <ChevronRight className="w-3 h-3 ml-0.5" />
+          {showTray
+            ? lang === 'HI'
+              ? 'मोड़ें'
+              : 'Collapse'
+            : lang === 'HI'
+              ? 'मोहरें'
+              : 'Stamps'
+          } <ChevronRight className="w-3 h-3 ml-0.5" />
         </button>
       </div>
 
@@ -187,6 +206,7 @@ export const LivingMoodStrip: React.FC<{
                 <button
                   key={themeId}
                   type="button"
+                  onClick={() => void setMode(livingThemeId)}
                   className={`veyra-stamp ${collected || isCurrent ? 'collected' : ''} ${isCurrent ? 'ring-1 ring-[#FFB3D1]' : ''}`}
                   title={collected || isCurrent ? 'Collected' : 'Not yet experienced'}
                   aria-label={

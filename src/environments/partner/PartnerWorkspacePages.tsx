@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { LogOut, MessageSquare } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
-import { DAY_NAMES, formatINR } from '../../services/pricing';
+import { DAY_NAMES, formatINR, formatRating, tomorrowDateIST } from '../../services/pricing';
 import { BlossomButton } from '../../design-system/BlossomButton';
 import { StatusBadge } from '../../design-system/StatusBadge';
 import { ChatModerationModal } from '../../design-system/ChatModerationModal';
@@ -22,11 +22,12 @@ function useCurrentApprovedPartner() {
 }
 
 export const PartnerDashboardPage: React.FC = () => {
-  const { bookings, payouts, togglePartnerBookable } = usePlatform();
+  const { bookings, payouts, globalConfig, togglePartnerBookable } = usePlatform();
   const { partner, isApproved } = useCurrentApprovedPartner();
   if (!partner) return <Navigate to="/partner/register" replace />;
   if (!isApproved) return <PartnerUnderReviewGate partner={partner} />;
 
+  const partnerSharePct = 100 - Number(globalConfig.platformCommissionPct || 20);
   const myBookings = bookings.filter((b) => b.companion_id === partner.id);
   const myPayouts = payouts.filter((p) => p.companion_id === partner.id);
 
@@ -46,7 +47,9 @@ export const PartnerDashboardPage: React.FC = () => {
           </p>
         </div>
         <div className="rounded-3xl verya-glass p-4">
-          <p className="text-[11px] text-[#B8AEBF]">Net Earnings (80%+Travel)</p>
+          <p className="text-[11px] text-[#B8AEBF]">
+            Net Earnings ({partnerSharePct}% + Travel)
+          </p>
           <p className="text-xl font-mono font-black text-emerald-300 mt-1">
             {formatINR(myPayouts.reduce((s, p) => s + p.net_payable_paise, 0))}
           </p>
@@ -199,7 +202,7 @@ export const PartnerAvailabilityPage: React.FC = () => {
   const [day, setDay] = useState<number>(1);
   const [start, setStart] = useState<string>('10:00');
   const [end, setEnd] = useState<string>('18:00');
-  const [blockDate, setBlockDate] = useState<string>('2026-12-29');
+  const [blockDate, setBlockDate] = useState<string>(tomorrowDateIST());
 
   if (!partner) return null;
   if (!isApproved) return <PartnerUnderReviewGate partner={partner} />;
@@ -295,6 +298,7 @@ export const PartnerAvailabilityPage: React.FC = () => {
 export const PartnerPricingProfilePage: React.FC = () => {
   const {
     guardrails,
+    globalConfig,
     savePartnerRate,
     savePartnerProfile,
     requestPartnerUploadUrl,
@@ -318,6 +322,7 @@ export const PartnerPricingProfilePage: React.FC = () => {
   if (!isApproved) return <PartnerUnderReviewGate partner={partner} />;
 
   const rule = guardrails[partner.tier];
+  const partnerSharePct = 100 - Number(globalConfig.platformCommissionPct || 20);
   const numericDraft = Number(rateDraft);
   const validDraft =
     Number.isFinite(numericDraft) &&
@@ -351,7 +356,7 @@ export const PartnerPricingProfilePage: React.FC = () => {
         </div>
         <p className={`text-[11px] ${validDraft ? 'text-emerald-300' : 'text-amber-300'}`}>
           {validDraft
-            ? `Valid rate • Your 80% base share: ₹${Math.round(numericDraft * 0.8)}/hr + ₹150 travel`
+            ? `Valid rate • Your ${partnerSharePct}% base share: ₹${Math.round((numericDraft * partnerSharePct) / 100)}/hr + ₹${globalConfig.defaultTravelFeeINR} travel`
             : `Enter a value between ₹${rule.minHourlyINR} and ₹${rule.maxHourlyINR} before saving.`}
         </p>
       </div>
@@ -402,11 +407,12 @@ export const PartnerPricingProfilePage: React.FC = () => {
 };
 
 export const PartnerEarningsPage: React.FC = () => {
-  const { payouts } = usePlatform();
+  const { payouts, globalConfig } = usePlatform();
   const { partner, isApproved } = useCurrentApprovedPartner();
   if (!partner) return null;
   if (!isApproved) return <PartnerUnderReviewGate partner={partner} />;
 
+  const commissionPct = Number(globalConfig.platformCommissionPct || 20);
   const myPayouts = payouts.filter((p) => p.companion_id === partner.id);
 
   return (
@@ -427,7 +433,7 @@ export const PartnerEarningsPage: React.FC = () => {
                 {p.id} • Booking {p.booking_id}
               </p>
               <p className="text-[#B8AEBF] mt-0.5">
-                Gross {formatINR(p.gross_base_paise)} − 20% Comm{' '}
+                Gross {formatINR(p.gross_base_paise)} − {commissionPct}% Comm{' '}
                 {formatINR(p.platform_commission_paise)} + Travel{' '}
                 {formatINR(p.travel_allowance_paise)}
               </p>
@@ -460,7 +466,7 @@ export const PartnerSettingsPage: React.FC = () => {
           Auth UUID: {partner.auth_user_id} • Role: {partner.app_metadata_role}
         </p>
         <p className="text-[#B8AEBF]">
-          Status: {partner.status} • Rating: {partner.rating_avg.toFixed(1)}★ ({partner.reviews_count} verified reviews)
+          Status: {partner.status} • Rating: {formatRating(partner.rating_avg)}★ ({partner.reviews_count} verified reviews)
         </p>
       </div>
       <BlossomButton

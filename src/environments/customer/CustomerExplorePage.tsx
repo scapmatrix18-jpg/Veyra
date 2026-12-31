@@ -25,7 +25,7 @@ export const CustomerExplorePage: React.FC = () => {
 
   const filtered = useMemo(() => {
     return publicCatalogCompanions.filter((c) => {
-      if (city !== 'ALL' && c.locality !== city) return false;
+      if (city !== 'ALL' && c.locality !== city && !c.secondary_areas.includes(city)) return false;
       if (category !== 'ALL' && !c.activities.includes(category)) return false;
       if (tier !== 'ALL' && c.tier !== tier) return false;
       if (day !== 'ALL') {

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Award, Filter, Radar, Sparkles } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
@@ -33,8 +33,8 @@ export const CustomerHomePage: React.FC = () => {
   } = usePlatform();
 
   const [viewMode, setViewMode] = useState<'cards' | 'radar'>('cards');
-  const [radarSelectedId, setRadarSelectedId] = useState<string>('comp-1');
-  const [shortlisted, setShortlisted] = useState<string[]>(['comp-1']);
+  const [radarSelectedId, setRadarSelectedId] = useState<string>('');
+  const [shortlisted, setShortlisted] = useState<string[]>([]);
   const [activeMoodFilter, setActiveMoodFilter] = useState<MoodId | null>(null);
 
   const filteredCompanions = useMemo(() => {
@@ -49,6 +49,13 @@ export const CustomerHomePage: React.FC = () => {
       ),
     );
   }, [publicCatalogCompanions, activeMoodFilter]);
+
+  // Derive the radar selection from the live filtered list (no hardcoded seed id).
+  useEffect(() => {
+    if (!radarSelectedId || !filteredCompanions.some((c) => c.id === radarSelectedId)) {
+      setRadarSelectedId(filteredCompanions[0]?.id || '');
+    }
+  }, [filteredCompanions, radarSelectedId]);
 
   const handleBook = (slug: string): void => {
     if (!customerSession) {

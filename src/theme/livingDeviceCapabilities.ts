@@ -67,8 +67,7 @@ export function detectPerformanceTier(): PerfTier {
     (hardwareConcurrency != null && hardwareConcurrency <= 2) ||
     isMobile;
 
-  if (isLowEnd) return 'low';
-  if (isMobile) return 'balanced';
+  if (isLowEnd) return isMobile ? 'balanced' : 'low';
   return 'high';
 }
 

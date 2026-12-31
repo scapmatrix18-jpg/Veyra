@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { PlatformProvider, usePlatform } from './context/PlatformContext';
 import { AmbientVibeProvider } from './context/AmbientVibeContext';
 import { AmbientVibeCanvas } from './components/ambient/AmbientVibeCanvas';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { ResetPasswordPage } from './components/auth/PasswordRecovery';
 import { AdminGuard, CustomerGuard, PartnerGuard } from './auth/RouteGuards';
 import { CustomerLayout } from './layouts/CustomerLayout';
@@ -46,8 +47,9 @@ const AppRoutesShell: React.FC = () => {
       <AmbientVibeCanvas enabled />
 
       <div className="relative z-10">
-        <Routes>
-          {/* ENVIRONMENT 1: CUSTOMER PLATFORM (/) */}
+        <ErrorBoundary>
+          <Routes>
+            {/* ENVIRONMENT 1: CUSTOMER PLATFORM (/) */}
           <Route element={<CustomerLayout />}>
             <Route path="/" element={<CustomerHomePage />} />
             <Route path="/explore" element={<CustomerExplorePage />} />
@@ -339,7 +341,8 @@ const AppRoutesShell: React.FC = () => {
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+          </Routes>
+        </ErrorBoundary>
       </div>
 
       {toast && (

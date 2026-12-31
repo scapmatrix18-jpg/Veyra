@@ -15,6 +15,42 @@ export function timeToMinutes(hhmm: string): number {
   return h * 60 + m;
 }
 
+/**
+ * Deterministic IST (+05:30) weekday for a YYYY-MM-DD booking date.
+ * Mirrors `Date.prototype.getDay()` (0 = Sun ... 6 = Sat) without relying on
+ * the local device timezone or on `new Date(`${date}T00:00:00+05:30`).getDay()`
+ * (which can evaluate the wall-clock offset instead of the fixed +05:30 offset).
+ * Returns -1 for malformed dates.
+ */
+export function getISTWeekday(bookingDate: string): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(bookingDate));
+  if (!m) return -1;
+  const epochDay = Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000);
+  // 1970-01-01 was a Thursday (epochDay 0 -> 4 where 0 = Sun).
+  return (epochDay + 4) % 7;
+}
+
+/**
+ * Defensive null-safe rating display. Never crashes on undefined/null/NaN.
+ */
+export function formatRating(avg: number | null | undefined, decimals = 1): string {
+  const value = Number(avg);
+  if (!Number.isFinite(value)) return '--';
+  return value.toFixed(decimals);
+}
+
+/**
+ * Calendar date for tomorrow in IST (+05:30), as YYYY-MM-DD. Used for default
+ * booking dates instead of hardcoded past dates.
+ */
+export function tomorrowDateIST(): string {
+  const now = new Date();
+  // Wall-clock IST = UTC + 5h30m.
+  const istDate = new Date(now.getTime() + (5 * 60 + 30) * 60 * 1000);
+  istDate.setUTCDate(istDate.getUTCDate() + 1);
+  return istDate.toISOString().slice(0, 10);
+}
+
 export function computeBookingLedgerClient(
   hourlyRatePaise: number,
   durationHours: number,

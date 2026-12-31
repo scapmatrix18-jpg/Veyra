@@ -38,6 +38,7 @@ import {
   computeBookingLedgerClient,
   computeCancellationRefundPreview,
   formatINR,
+  getISTWeekday,
   timeToMinutes,
 } from '../services/pricing';
 import type {
@@ -334,6 +335,11 @@ interface PlatformContextValue {
     tier: CompanionTier;
     hourlyRateINR: number;
     bio: string;
+    boundaries: string;
+    ageGroup: string;
+    gender: string;
+    languages: string[];
+    activities: string[];
     email?: string;
     password?: string;
   }) => Promise<boolean | 'verification_required'>;
@@ -778,7 +784,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       try {
         const res = await apiRequest<{
           venues?: Array<Partial<ApprovedVenue> & { id: string }>;
-          companions?: Array<Partial<Companion> & { id: string }>;
+          companions?: Array<Partial<Companion> & { id: string; companion_photos?: unknown }>;
           reviews?: Review[];
           availability?: AvailabilitySlot[];
           blockedDates?: BlockedDateRecord[];
@@ -805,9 +811,22 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           setVenues(res.data.venues.map((v, idx) => normalizeVenue(v, idx)));
         }
         if (Array.isArray(res.data.companions)) {
-          const publicNormalized = res.data.companions.map((c, idx) =>
-            normalizeCompanion(c, idx, { app_metadata_role: 'PARTNER' })
-          );
+          const publicNormalized = res.data.companions.map((c, idx) => {
+            const photos = Array.isArray(c.companion_photos)
+              ? (c.companion_photos as Array<{
+                  storage_path?: string | null;
+                  moderation_status?: string | null;
+                  is_primary?: boolean | null;
+                } | null>)
+              : [];
+            const primary = photos.find(
+              (p) => p && p.is_primary === true && p.moderation_status === 'APPROVED'
+            );
+            return normalizeCompanion(c, idx, {
+              app_metadata_role: 'PARTNER',
+              photoUrl: primary?.storage_path ?? undefined,
+            });
+          });
           setCompanions((prev) => {
             const publicIds = new Set(publicNormalized.map((c) => c.id));
             const extraOwn = prev.filter((c) => !publicIds.has(c.id));
@@ -1325,25 +1344,41 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const startMin = timeToMinutes(params.startTime);
     const endMin = startMin + params.durationHours * 60;
+    const dow = getISTWeekday(params.bookingDate);
+    if (dow < 0) {
+      notify('error', '400 Invalid Date', 'Booking date must be YYYY-MM-DD.');
+      return false;
+    }
+    // Reject past dates/times in IST (+05:30) before any optimistic write.
+    const meetupMs = Date.parse(`${params.bookingDate}T${params.startTime}:00+05:30`);
+    if (!Number.isFinite(meetupMs) || meetupMs <= Date.now()) {
+      notify('error', '400 Past DateTime', 'Select a future date and time (IST).');
+      return false;
+    }
     const compSlots = availability.filter(
       (s) => s.companion_id === comp.id && s.is_active
     );
-    if (compSlots.length > 0) {
-      const dow = new Date(`${params.bookingDate}T00:00:00+05:30`).getDay();
-      const fits = compSlots.some(
-        (s) =>
-          s.day_of_week === dow &&
-          startMin >= timeToMinutes(s.start_time) &&
-          endMin <= timeToMinutes(s.end_time)
+    if (compSlots.length === 0) {
+      notify(
+        'error',
+        '409 Outside Availability',
+        `${comp.name} has no active availability windows for booking.`
       );
-      if (!fits) {
-        notify(
-          'error',
-          '409 Outside Availability',
-          `${comp.name} has no active slot on ${DAY_NAMES[dow]} for ${params.startTime}.`
-        );
-        return false;
-      }
+      return false;
+    }
+    const fits = compSlots.some(
+      (s) =>
+        s.day_of_week === dow &&
+        startMin >= timeToMinutes(s.start_time) &&
+        endMin <= timeToMinutes(s.end_time)
+    );
+    if (!fits) {
+      notify(
+        'error',
+        '409 Outside Availability',
+        `${comp.name} has no active slot on ${DAY_NAMES[dow]} for ${params.startTime}.`
+      );
+      return false;
     }
 
     const conflict = bookings.some((b) => {
@@ -1852,7 +1887,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const res = await apiRequest<{ incident: SafetyIncident }>('/api/customer/incidents', {
         method: 'POST',
         requireAuth: true,
-        body: { bookingId: bookingId || 'GENERAL', severity, description },
+        body: { bookingId: bookingId || null, severity, description },
       });
       if (!res.ok) {
         notify('error', res.error.code, res.error.error);
@@ -2015,6 +2050,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     tier: CompanionTier;
     hourlyRateINR: number;
     bio: string;
+    boundaries: string;
+    ageGroup: string;
+    gender: string;
+    languages: string[];
+    activities: string[];
     email?: string;
     password?: string;
   }): Promise<boolean | 'verification_required'> => {
@@ -2028,6 +2068,16 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         'error',
         '400 Rate Guardrail',
         `${params.tier} tier allows ₹${rule.minHourlyINR}–₹${rule.maxHourlyINR}/hr.`
+      );
+      return false;
+    }
+
+    const applicantAge = Number(params.ageGroup);
+    if (!Number.isFinite(applicantAge) || applicantAge < 18) {
+      notify(
+        'error',
+        '400 Age Gate',
+        'Partner applicants must be 18 years of age or older.'
       );
       return false;
     }
@@ -2112,13 +2162,15 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             overrideToken: accessToken,
             body: {
               name: params.name,
-              ageGroup: '25',
-              gender: 'Other',
+              ageGroup: params.ageGroup,
+              gender: params.gender,
               locality: params.locality,
               tier: params.tier,
               hourlyRateINR: params.hourlyRateINR,
+              languages: params.languages,
+              activities: params.activities,
               bio: params.bio,
-              boundaries: 'Strictly public commercial venues only.',
+              boundaries: params.boundaries,
             },
           }
         );

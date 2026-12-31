@@ -4,13 +4,13 @@ import type { IncidentSeverity } from '../../types/domain';
 import { BlossomButton } from '../../design-system/BlossomButton';
 
 export const CustomerSupportPage: React.FC = () => {
-  const { customerSession, bookings, submitSafetyIncident } = usePlatform();
+  const { apiMode, customerSession, bookings, submitSafetyIncident } = usePlatform();
 
   const myBookings = customerSession
     ? bookings.filter(
         (b) =>
           b.customer_user_id === customerSession.auth_user_id ||
-          b.customer_user_id === null
+          (apiMode !== 'live' && b.customer_user_id === null)
       )
     : [];
 

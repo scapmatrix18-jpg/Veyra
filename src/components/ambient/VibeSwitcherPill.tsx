@@ -12,7 +12,7 @@
  *   - Honest footer note
  */
 
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { usePlatform } from '../../context/PlatformContext';
 import { useAmbientVibe } from '../../context/AmbientVibeContext';
 import {
@@ -74,6 +74,8 @@ export const VibeSwitcherPill: React.FC = () => {
     (value: LivingThemeMode): void => {
       setMode(value);
       close();
+      // Return focus to the pill when the popover closes.
+      void pillRef.current?.focus();
     },
     [setMode, close],
   );
@@ -88,12 +90,16 @@ export const VibeSwitcherPill: React.FC = () => {
     await requestLocation();
     setLocationRefining(true);
     close();
+    void pillRef.current?.focus();
   }, [locationRefining, requestLocation, clearLocation]);
 
-  // Outside click / ESC handling.
-  useCallback((): (() => void) => {
+  // Outside click / ESC handling with full cleanup and focus restoration.
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') close();
+      if (event.key === 'Escape') {
+        close();
+        void pillRef.current?.focus();
+      }
     };
     const onClick = (event: MouseEvent): void => {
       const pill = pillRef.current;
@@ -101,6 +107,7 @@ export const VibeSwitcherPill: React.FC = () => {
       if (pill && !pill.contains(event.target as Node)) {
         if (popover && !popover.contains(event.target as Node)) {
           close();
+          void pillRef.current?.focus();
         }
       }
     };
@@ -112,7 +119,7 @@ export const VibeSwitcherPill: React.FC = () => {
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('mousedown', onClick);
     };
-  }, [open, close]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, close]);
 
   const summaryChip = useCallback((): string => {
     if (mode === 'off') return lang === 'HI' ? 'बंद' : 'Off';

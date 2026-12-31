@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Check, X } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
-import { computeBookingLedgerClient, formatINR } from '../../services/pricing';
+import { computeBookingLedgerClient, formatINR, tomorrowDateIST } from '../../services/pricing';
 import { BlossomButton } from '../../design-system/BlossomButton';
 
 export const BookingFlowPage: React.FC = () => {
@@ -23,7 +23,7 @@ export const BookingFlowPage: React.FC = () => {
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [activity, setActivity] = useState<string>(eligibleActivities[0] || '');
-  const [bookingDate, setBookingDate] = useState<string>('2026-12-28');
+  const [bookingDate, setBookingDate] = useState<string>(tomorrowDateIST());
   const [startTime, setStartTime] = useState<string>('15:00');
   const [durationHours, setDurationHours] = useState<number>(2);
   const [venueId, setVenueId] = useState<string>('');

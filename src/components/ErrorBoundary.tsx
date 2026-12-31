@@ -2,13 +2,19 @@
  * VERYA — Root ErrorBoundary
  *
  * Catches unexpected render errors anywhere in the component tree so a single
- * component failure does not blank the entire page. Logs details safely to
- * console.error (no secrets/stack in production UI) and offers safe recovery
- * actions: "Reload page" and "Reset theme/preferences" (clears only VEYRA UI
- * preference keys — never wipes unexpected app data).
+ * component failure does not blank the entire page.
+ *
+ * Hard guard: this class component is 100% self-contained — it uses ZERO React
+ * hooks (render() previously called usePlatform(), which violates the Rules of
+ * Hooks and ran outside <PlatformProvider>, crashing on mount). All recovery
+ * actions are DOM/localStorage based; nothing from context is read or rendered,
+ * so it is safe to nest inside or outside PlatformProvider.
+ *
+ * Logs details safely to console.error (no secrets/stack in production UI) and
+ * offers safe recovery actions: "Reload page" and "Reset theme & preferences"
+ * (clears only `veyra-*` localStorage keys — never wipes unexpected app data).
  */
 import { Component, ErrorInfo, ReactNode } from 'react';
-import { usePlatform } from '../context/PlatformContext';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -35,9 +41,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   clearVeyraPrefs = (): void => {
     if (typeof window === 'undefined') return;
     try {
-      const keys = Object.keys(window.localStorage).filter((k) =>
-        k.startsWith('veyra-')
-      );
+      const keys = Object.keys(window.localStorage).filter((k) => k.startsWith('veyra-'));
       keys.forEach((k) => window.localStorage.removeItem(k));
     } catch {
       // Storage unavailable — nothing to clear.
@@ -46,7 +50,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   render() {
     if (this.state.hasError) {
-      const { notify } = usePlatform();
       return (
         <section
           className="min-h-screen flex items-center justify-center bg-[#09070D] text-[#F8FAFC] p-6"
@@ -74,7 +77,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                 type="button"
                 onClick={() => {
                   this.clearVeyraPrefs();
-                  notify('info', '200 Preferences Reset', 'VEYRA UI preferences cleared.');
                   window.location.reload();
                 }}
                 className="w-full h-10 rounded-full border border-white/10 text-xs font-bold text-[#F8FAFC] hover:bg-white/10"

@@ -91,7 +91,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     return;
   }
 
-  const { data: updated } = await supabase
+  const { data: updated, error: updErr } = await supabase
     .from('bookings')
     .update({
       status: 'REFUNDED',
@@ -103,6 +103,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     .eq('status', 'REFUND_PENDING')
     .select('*')
     .single();
+
+  if (updErr || !updated) {
+    await writeAuditLog({
+      actor: admin.email || admin.id,
+      role: admin.adminRole || 'ADMIN',
+      action: 'REFUND_PROCESS_CONFLICT',
+      entity: `${bk.id} (already ${bk.status} or concurrently updated)`,
+    });
+    res.status(409).json({ code: 'REFUND_CONFLICT', error: 'Booking is no longer in REFUND_PENDING status.' });
+    return;
+  }
 
   await supabase.from('booking_events').insert({
     id: `EVT-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,

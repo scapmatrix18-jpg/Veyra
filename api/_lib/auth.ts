@@ -232,9 +232,32 @@ export async function requireAdmin(
 
 export async function loadRuntimeSettings(): Promise<PlatformRuntimeSettings> {
   const supabase = getSupabaseAdmin();
-  const { data } = await supabase.from('system_settings').select('key, value');
+  let settingsRows: Array<{ key: string; value: Record<string, unknown> }> | null = null;
+  try {
+    const { data, error } = await supabase.from('system_settings').select('key, value');
+    if (error) throw error;
+    settingsRows = data || null;
+  } catch (err) {
+    // Fail closed: if config cannot be read from the DB, never silently assume
+    // bookingsEnabled = true. assertPlatformOperational will return 503.
+    console.error('[auth] loadRuntimeSettings DB read failed:', err);
+    return {
+      globalConfig: { ...DEFAULT_PRICING_CONFIG, bookingsEnabled: false },
+      platformFlags: {
+        maintenanceMode: false,
+        rollbackFrozen: false,
+        extensionsActive: false,
+        rankingVisibleInProduction: false,
+      },
+      activeCities: [],
+      activeCategories: [],
+      pricingGuardrails: {},
+      rankingEnabled: false,
+    };
+  }
+
   const map = new Map<string, Record<string, unknown>>();
-  for (const row of data || []) {
+  for (const row of settingsRows || []) {
     if (row && typeof row.key === 'string' && row.value && typeof row.value === 'object') {
       map.set(row.key, row.value as Record<string, unknown>);
     }
