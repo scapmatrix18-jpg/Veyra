@@ -961,8 +961,13 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           setCustomerSessionRaw(null);
           setAdminAuthenticated(false);
           setPartnerSessionUserId(user.id);
-          const hasProfile = await hydratePartnerLive(user.id, token);
-          lastPartnerLookupRef.current = { token, hasProfile };
+          try {
+            const hasProfile = await hydratePartnerLive(user.id, token);
+            lastPartnerLookupRef.current = { token, hasProfile };
+          } catch (err) {
+            console.error('[auth] Partner hydration failed:', err);
+            lastPartnerLookupRef.current = { token, hasProfile: false };
+          }
           return;
         }
 
@@ -970,7 +975,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         // Check GET /api/partner/me so PENDING partner applicants keep their
         // partnerSessionUserId and render PartnerUnderReviewGate seamlessly.
         setAdminAuthenticated(false);
-        const hasPartnerProfile = await hydratePartnerLive(user.id, token);
+        let hasPartnerProfile = false;
+        try {
+          hasPartnerProfile = await hydratePartnerLive(user.id, token);
+        } catch (err) {
+          console.error('[auth] Partner lookup failed:', err);
+        }
         lastPartnerLookupRef.current = { token, hasProfile: hasPartnerProfile };
         if (hasPartnerProfile) {
           setPartnerSessionUserId(user.id);
@@ -987,7 +997,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           status: 'ACTIVE',
         });
         setCustomerSessionRaw(restoredCustomer);
-        await hydrateCustomerLive(user.id, token);
+        try {
+          await hydrateCustomerLive(user.id, token);
+        } catch (err) {
+          console.error('[auth] Customer hydration failed:', err);
+        }
       });
     };
 
@@ -995,6 +1009,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       .getSession()
       .then(async ({ data }) => {
         await applySession(data.session);
+      })
+      .catch((err) => {
+        console.error('[auth] getSession failed:', err);
       })
       .finally(() => {
         if (active) setAuthHydrating(false);
@@ -1012,7 +1029,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } else if (passwordRecoveryActiveRef.current) {
         return;
       }
-      void applySession(session);
+      void applySession(session).catch((err) => {
+        console.error('[auth] onAuthStateChange applySession failed:', err);
+      });
     });
 
     return () => {
