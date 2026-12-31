@@ -68,14 +68,14 @@ const CURSOR_INFLUENCE_RADIUS = 0.25; // normalized radius
 /* Theme -> particle profile                                          */
 /* ------------------------------------------------------------------ */
 
-function particleProfileFor(themeId: LivingThemeId | 'off'): {
+function particleProfileFor(themeId: LivingThemeId | 'off' | 'auto'): {
   kind: ParticleKind;
   colors: string[];
   count: number;
   speedRange: [number, number];
   alphaScale: number;
 } | null {
-  if (themeId === 'off') return null;
+  if (themeId === 'off' || themeId === 'auto') return null;
 
   const profiles: Record<
     LivingThemeId,
@@ -147,6 +147,7 @@ function particleProfileFor(themeId: LivingThemeId | 'off'): {
   };
 
   const p = profiles[themeId];
+  if (!p) return null;
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
   return {
     kind: p.kind,
