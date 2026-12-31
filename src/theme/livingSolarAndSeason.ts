@@ -118,7 +118,9 @@ export function approximateSunriseSunset(
 
   const tzHoursEast = -date.getTimezoneOffset() / 60;
   const timeOffset = eqTime + 4 * longitude - 60 * tzHoursEast;
-  const solarNoon = 720 + timeOffset;
+  // NOAA convention: solar noon = 720 - timeOffset (minutes from midnight,
+  // local time). 720 + timeOffset was the sign bug.
+  const solarNoon = 720 - timeOffset;
 
   const zenith = toRadians(90.833);
   const latRad = toRadians(latitude);

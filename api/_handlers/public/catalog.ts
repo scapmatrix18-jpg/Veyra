@@ -29,7 +29,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       supabase
         .from('companion_profiles')
         .select(
-          'id, slug, name, age_group, gender, locality, secondary_areas, tier, hourly_rate_paise, languages, activities, bio, boundaries, id_verified, interview_passed, is_bookable, status, avatar_initials, avatar_bg'
+          'id, slug, name, age_group, gender, locality, secondary_areas, tier, hourly_rate_paise, languages, activities, bio, boundaries, id_verified, interview_passed, is_bookable, status, avatar_initials, avatar_bg, portrait_hue, rating_avg, reviews_count, completed_count, svg_x, svg_y, radar_x_pct, radar_y_pct, companion_photos(storage_path, moderation_status, is_primary, sort_order)'
         )
         .eq('status', 'APPROVED')
         .eq('is_bookable', true),
@@ -76,6 +76,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       reviews: reviewsRes.data || [],
       availability: availRes.data || [],
       blockedDates: blockedRes.data || [],
+      // companions carrying at least one blocked date (server-side visibility hint;
+      // user-specific blocks are computed client-side in PlatformContext).
+      blockedDateCompanionIds: Array.from(
+        new Set(
+          (blockedRes.data || [])
+            .map((row) => row.companion_id)
+            .filter((id): id is string => typeof id === 'string')
+        )
+      ),
+      // Backward-compatible alias for older consumers.
       blockedCompanionIds: Array.from(
         new Set(
           (blockedRes.data || [])

@@ -164,6 +164,16 @@ describe('approximateSunriseSunset', () => {
   });
 });
 
+describe('approximateSunriseSunset — Delhi (Asia/Kolkata) winter solstice window', () => {
+  it('Dec 31 -> sunrise ~7:13 AM and sunset ~5:34 PM IST', () => {
+    const { sunrise, sunset } = approximateSunriseSunset(new Date('2026-12-31T12:00:00'), 28.6139, 77.2090);
+    // 7:13 AM = 433 min; 5:34 PM = 1054 min. NOAA approximation tolerance: ±8 min.
+    assert.ok(Math.abs(sunrise - 433) <= 8, `expected sunrise ~433 min (7:13), got ${sunrise}`);
+    assert.ok(Math.abs(sunset - 1054) <= 8, `expected sunset ~1054 min (5:34), got ${sunset}`);
+    assert.ok(sunrise < sunset);
+  });
+});
+
 describe('getTimeOfDayPhase', () => {
   it('Pre-dawn -> late_night', () => {
     assert.strictEqual(getTimeOfDayPhase(new Date('2026-01-15T03:00:00'), 420, 1140), 'late_night');

@@ -52,7 +52,10 @@ export const CustomerCheckoutPage: React.FC = () => {
         }}
       >
         <CreditCard className="w-4 h-4" />
-        Pay via Razorpay (Test Mode)
+        {typeof import.meta.env?.VITE_RAZORPAY_KEY_ID === 'string' &&
+        import.meta.env.VITE_RAZORPAY_KEY_ID.startsWith('rzp_test_')
+          ? 'Pay via Razorpay (Test Mode)'
+          : 'Pay via Razorpay (Live Mode)'}
       </BlossomButton>
     </section>
   );

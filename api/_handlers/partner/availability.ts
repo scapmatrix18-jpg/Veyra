@@ -109,7 +109,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       res.status(400).json({ code: 'INVALID_ID', error: 'id query parameter is required.' });
       return;
     }
-    await supabase.from(kind).delete().eq('id', id).eq('companion_id', ctx.companionId);
+    const { error: delErr } = await supabase
+      .from(kind)
+      .delete()
+      .eq('id', id)
+      .eq('companion_id', ctx.companionId);
+    if (delErr) {
+      res.status(500).json({ code: 'DELETE_FAILED', error: 'Could not delete the availability record.' });
+      return;
+    }
     res.status(200).json({ deleted: id });
     return;
   }

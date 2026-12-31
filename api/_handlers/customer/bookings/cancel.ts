@@ -78,11 +78,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     })
     .eq('id', bk.id)
     .eq('customer_user_id', actor.id)
+    .eq('status', bk.status)
     .select('*')
     .single();
 
-  if (error || !updated) {
+  if (error) {
     res.status(500).json({ code: 'CANCEL_FAILED', error: 'Could not update booking cancellation.' });
+    return;
+  }
+  if (!updated) {
+    res.status(409).json({ code: 'CONCURRENT_UPDATE', error: 'Booking state changed concurrently. Reload and retry.' });
     return;
   }
 

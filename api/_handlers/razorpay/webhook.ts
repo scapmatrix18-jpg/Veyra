@@ -13,6 +13,7 @@ async function readRawBody(req: VercelRequest): Promise<Buffer> {
 }
 
 interface RazorpayWebhookPayload {
+  id?: string;
   event?: string;
   payload?: {
     payment?: {
@@ -21,6 +22,15 @@ interface RazorpayWebhookPayload {
         order_id?: string;
         amount?: number;
         currency?: string;
+      };
+    };
+    refund?: {
+      entity?: {
+        id?: string;
+        payment_id?: string;
+        amount?: number;
+        currency?: string;
+        status?: string;
       };
     };
   };
@@ -75,6 +85,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     return;
   }
 
+  const razorpayEventId =
+    typeof parsed.id === 'string' && parsed.id.trim().length > 0 ? parsed.id : null;
+
   const supabase = getSupabaseAdmin();
   const { data: bk } = await supabase
     .from('bookings')
@@ -92,6 +105,50 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     return;
   }
 
+  // Idempotent dedup of repeated Razorpay webhook deliveries. The webhook_events
+  // table is created by migration 007; until then, dedup is skipped safely.
+  if (razorpayEventId) {
+    try {
+      const { error: dedupErr } = await supabase.from('webhook_events').insert({
+        id: `WE-${crypto.randomBytes(4).toString('hex')}`,
+        event_id: razorpayEventId,
+        event_name: eventName,
+        booking_id: bk.id,
+        processed: false,
+      });
+      if (dedupErr && (dedupErr as { code?: string }).code === '23505') {
+        // Unique violation on event_id: this exact webhook was already processed.
+        res.status(200).json({ received: true, idempotent: true });
+        return;
+      }
+    } catch {
+      // Table not yet migrated — proceed without dedup.
+    }
+  }
+
+  const markProcessed = async (): Promise<void> => {
+    if (!razorpayEventId) return;
+    try {
+      await supabase
+        .from('webhook_events')
+        .update({ processed: true })
+        .eq('event_id', razorpayEventId);
+    } catch {
+      // Best-effort only.
+    }
+  };
+
+  const webhookError = async (action: string, entity: string, status = 500): Promise<void> => {
+    await writeAuditLog({
+      actor: 'razorpay-webhook',
+      role: 'WEBHOOK',
+      action,
+      entity,
+    });
+    res.status(status).json({ code: 'WEBHOOK_PROCESSING_FAILED', error: 'Webhook event could not be applied.' });
+    await markProcessed();
+  };
+
   if (eventName === 'payment.captured') {
     if (Number(payment.amount) !== Number(bk.total_paise) || payment.currency !== 'INR') {
       await writeAuditLog({
@@ -101,6 +158,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         entity: `${bk.id} expected=${bk.total_paise} INR got=${payment.amount} ${payment.currency}`,
       });
       res.status(400).json({ code: 'AMOUNT_MISMATCH', error: 'Exact integer paise and INR currency required.' });
+      await markProcessed();
       return;
     }
 
@@ -112,14 +170,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         entity: `${bk.id} already ${bk.status} on late payment ${payment.id}`,
       });
       res.status(200).json({ received: true, flaggedForReconciliation: true });
+      await markProcessed();
       return;
     }
 
-    await supabase
+    const { error: capErr } = await supabase
       .from('bookings')
       .update({ status: 'CONFIRMED', razorpay_payment_id: payment.id })
       .eq('id', bk.id)
       .in('status', ['PAYMENT_PENDING', 'PAYMENT_FAILED']);
+    if (capErr) {
+      await webhookError('WEBHOOK_CAPTURE_UPDATE_FAILED', `${bk.id} <- ${payment.id}`);
+      return;
+    }
 
     await supabase.from('booking_events').insert({
       id: `EVT-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
@@ -135,14 +198,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       action: 'WEBHOOK_PAYMENT_CAPTURED',
       entity: `${bk.id} -> ${payment.id}`,
     });
+    await markProcessed();
   } else if (eventName === 'payment.failed') {
     if (bk.status === 'PAYMENT_PENDING') {
-      await supabase
+      const { error: failErr } = await supabase
         .from('bookings')
         .update({ status: 'PAYMENT_FAILED' })
         .eq('id', bk.id)
         .eq('status', 'PAYMENT_PENDING');
-
+      if (failErr) {
+        await webhookError('WEBHOOK_PAYMENT_FAILED_UPDATE_FAILED', `${bk.id} <- ${payment.id}`);
+        return;
+      }
       await writeAuditLog({
         actor: 'razorpay-webhook',
         role: 'WEBHOOK',
@@ -150,6 +217,51 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         entity: `${bk.id} (${payment.id})`,
       });
     }
+    await markProcessed();
+  } else if (eventName === 'refund.processed') {
+    const refund = parsed.payload?.refund?.entity;
+    if (refund && bk.razorpay_payment_id === payment.id) {
+      const { error: rfErr } = await supabase
+        .from('bookings')
+        .update({ razorpay_refund_id: refund.id, status: 'REFUNDED' })
+        .eq('id', bk.id)
+        .eq('status', 'REFUND_PENDING');
+      if (rfErr) {
+        await webhookError('WEBHOOK_REFUND_UPDATE_FAILED', `${bk.id} refund ${refund.id}`);
+        return;
+      }
+      await supabase.from('booking_events').insert({
+        id: `EVT-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+        booking_id: bk.id,
+        event_type: 'REFUNDED',
+        actor_label: 'razorpay-webhook',
+        note: `Webhook refund.processed (${refund.id}).`,
+      });
+      await writeAuditLog({
+        actor: 'razorpay-webhook',
+        role: 'WEBHOOK',
+        action: 'WEBHOOK_REFUND_PROCESSED',
+        entity: `${bk.id} <- ${refund.id}`,
+      });
+    }
+    await markProcessed();
+  } else if (eventName === 'refund.failed') {
+    const refund = parsed.payload?.refund?.entity;
+    await writeAuditLog({
+      actor: 'razorpay-webhook',
+      role: 'WEBHOOK',
+      action: 'WEBHOOK_REFUND_FAILED',
+      entity: `${bk.id} refund ${refund?.id ?? 'unknown'}`,
+    });
+    await markProcessed();
+  } else if (eventName.startsWith('payment.dispute.')) {
+    await writeAuditLog({
+      actor: 'razorpay-webhook',
+      role: 'WEBHOOK',
+      action: 'WEBHOOK_PAYMENT_DISPUTE',
+      entity: `${bk.id} ${eventName}`,
+    });
+    await markProcessed();
   }
 
   res.status(200).json({ received: true });

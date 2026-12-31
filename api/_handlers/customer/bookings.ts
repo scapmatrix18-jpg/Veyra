@@ -4,7 +4,7 @@ import { applyStrictCors } from '../../_lib/cors.js';
 import { assertPlatformOperational, requireCustomer } from '../../_lib/auth.js';
 import { enforceRateLimit } from '../../_lib/rateLimit.js';
 import { getSupabaseAdmin } from '../../_lib/supabaseAdmin.js';
-import { computeServerBookingLedger } from '../../_lib/pricing.js';
+import { computeServerBookingLedger, getISTWeekday } from '../../_lib/pricing.js';
 import { writeAuditLog } from '../../_lib/audit.js';
 import {
   DATE_REGEX,
@@ -173,10 +173,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
   const startMin = timeToMinutes(body.startTime);
   const endMin = startMin + body.durationHours * 60;
-  const dow = new Date(`${body.bookingDate}T00:00:00+05:30`).getDay();
+  const dow = getISTWeekday(body.bookingDate);
+  if (dow < 0) {
+    res.status(400).json({ code: 'INVALID_BOOKING_DATE', error: 'bookingDate must be YYYY-MM-DD.' });
+    return;
+  }
+  // Reject past dates/times in IST (+05:30).
+  const meetupMs = Date.parse(`${body.bookingDate}T${body.startTime}:00+05:30`);
+  if (!Number.isFinite(meetupMs) || meetupMs <= Date.now()) {
+    res.status(400).json({ code: 'PAST_DATETIME', error: 'Booking date/time must be in the future (IST).' });
+    return;
+  }
 
-  if (weeklySlots && weeklySlots.length > 0) {
-    const fits = weeklySlots.some((slot) => {
+  if (!weeklySlots || weeklySlots.length === 0) {
+    res.status(409).json({ code: 'OUTSIDE_AVAILABILITY', error: 'Companion has no active availability windows.' });
+    return;
+  }
+
+  const fits = weeklySlots.some((slot) => {
       const s = timeToMinutes(String(slot.start_time).slice(0, 5));
       const e = timeToMinutes(String(slot.end_time).slice(0, 5));
       return Number(slot.day_of_week) === dow && startMin >= s && endMin <= e;
@@ -185,7 +199,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       res.status(409).json({ code: 'OUTSIDE_AVAILABILITY', error: 'Requested slot is outside companion availability.' });
       return;
     }
-  }
 
   const hasConflict = (existingBookings || []).some((bk) => {
     if (['CANCELLED', 'DECLINED', 'REFUNDED'].includes(String(bk.status))) return false;
@@ -209,6 +222,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   const idempotencyKey = isNonEmptyString(body.idempotencyKey, 6, 120)
     ? body.idempotencyKey.trim()
     : `IDEMP-${actor.id.slice(0, 8)}-${Date.now()}`;
+
+  // Idempotent retry: return the existing booking instead of duplicating.
+  if (body.idempotencyKey) {
+    const { data: existing } = await supabase
+      .from('bookings')
+      .select('id, status, razorpay_order_id, razorpay_payment_id')
+      .eq('idempotency_key', idempotencyKey)
+      .maybeSingle();
+    if (existing) {
+      res.status(200).json({ booking: existing });
+      return;
+    }
+  }
 
   const { data: inserted, error: insErr } = await supabase
     .from('bookings')

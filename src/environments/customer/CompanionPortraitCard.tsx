@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, Bookmark, Eye, MapPin, Star } from 'lucide-react';
 import type { Companion } from '../../types/domain';
-import { formatINR } from '../../services/pricing';
+import { formatINR, formatRating } from '../../services/pricing';
 import { EditorialPortraitBackdrop } from '../../design-system/EditorialPortraitBackdrop';
 
 export const CompanionPortraitCard: React.FC<{
@@ -43,7 +43,7 @@ export const CompanionPortraitCard: React.FC<{
             {companion.reviews_count > 0 && (
               <span className="ml-1.5 inline-flex items-center gap-1 text-amber-300 font-semibold">
                 <Star className="w-3 h-3 fill-amber-300" />
-                {companion.rating_avg.toFixed(1)} ({companion.reviews_count})
+                {formatRating(companion.rating_avg)} ({companion.reviews_count})
               </span>
             )}
           </p>

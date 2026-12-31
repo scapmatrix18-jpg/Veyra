@@ -72,6 +72,7 @@ export interface Companion {
   completed_count: number;
   radar_x_pct: number;
   radar_y_pct: number;
+  photoUrl?: string;
 }
 
 export interface ApprovedVenue {

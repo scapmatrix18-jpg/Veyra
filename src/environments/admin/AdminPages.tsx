@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { usePlatform } from '../../context/PlatformContext';
 import { formatINR } from '../../services/pricing';
@@ -138,9 +138,11 @@ export const AdminVerificationsPage: React.FC = () => {
   const {
     adminSubRole,
     companions,
+    verificationDocs,
     adminToggleVerifyFlag,
     adminApproveCompanion,
     adminGenerateSignedKycUrl,
+    notify,
   } = usePlatform();
 
   const [signedUrl, setSignedUrl] = useState<{ compId: string; url: string; secs: number } | null>(
@@ -168,8 +170,12 @@ export const AdminVerificationsPage: React.FC = () => {
       <h1 className="text-lg font-extrabold text-[#F8FAFC]">
         Partner KYC Verification & Role Promotion Queue
       </h1>
-      {companions.map((comp) => (
-        <div key={comp.id} className="rounded-[26px] verya-glass p-4 sm:p-5 space-y-3">
+      {companions.map((comp) => {
+        const govtDoc = verificationDocs.find(
+          (d) => d.companion_id === comp.id && d.doc_type === 'GOVT_ID'
+        );
+        return (
+          <div key={comp.id} className="rounded-[26px] verya-glass p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-extrabold text-[#F8FAFC]">
@@ -192,8 +198,13 @@ export const AdminVerificationsPage: React.FC = () => {
             <BlossomButton
               type="button"
               variant="secondary"
+              disabled={!govtDoc}
               onClick={async () => {
-                const url = await adminGenerateSignedKycUrl(comp.id, `${comp.id}/govt-id.pdf`);
+                if (!govtDoc) {
+                  notify('error', '404 No KYC Document', 'No Govt ID document on file for this partner.');
+                  return;
+                }
+                const url = await adminGenerateSignedKycUrl(comp.id, govtDoc.storage_path);
                 if (url) setSignedUrl({ compId: comp.id, url, secs: 60 });
               }}
             >
@@ -224,7 +235,8 @@ export const AdminVerificationsPage: React.FC = () => {
             </BlossomButton>
           </div>
         </div>
-      ))}
+        );
+      })}
     </section>
   );
 };
@@ -637,10 +649,10 @@ export const AdminPaymentsDisputesPage: React.FC = () => {
 
 export const AdminAccountLinksAuditPage: React.FC = () => {
   const { bookings, customers, companions, auditLogs, adminLinkAccountUuid } = usePlatform();
-  const [bkId, setBkId] = useState<string>('BK-9018');
-  const [custUuid, setCustUuid] = useState<string>('cust-uuid-1001');
-  const [compId, setCompId] = useState<string>('comp-3');
-  const [partUuid, setPartUuid] = useState<string>('part-uuid-2003');
+  const [bkId, setBkId] = useState<string>(bookings[0]?.id || '');
+  const [custUuid, setCustUuid] = useState<string>(customers[0]?.auth_user_id || '');
+  const [compId, setCompId] = useState<string>(companions[0]?.id || '');
+  const [partUuid, setPartUuid] = useState<string>('');
 
   return (
     <section className="space-y-5">
@@ -743,7 +755,7 @@ export const AdminConfigPage: React.FC = () => {
 
   const [travelFee, setTravelFee] = useState<string>(String(globalConfig.defaultTravelFeeINR));
   const [commPct, setCommPct] = useState<string>(String(globalConfig.platformCommissionPct));
-  const [targetRoleUuid, setTargetRoleUuid] = useState<string>('00000000-0000-4000-8000-00000000a001');
+  const [targetRoleUuid, setTargetRoleUuid] = useState<string>('');
   const [targetSubRole, setTargetSubRole] = useState<AdminSubRole>(adminSubRole);
 
   useEffect(() => {
@@ -867,3 +879,4 @@ export const AdminConfigPage: React.FC = () => {
     </section>
   );
 };
+

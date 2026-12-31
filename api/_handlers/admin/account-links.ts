@@ -91,9 +91,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
 
   if (comp.status === 'APPROVED') {
-    await supabase.auth.admin.updateUserById(body.authUserId, {
-      app_metadata: { role: 'PARTNER' },
-    });
+    const { error: promoteErr } = await supabase.auth.admin.updateUserById(
+      body.authUserId,
+      { app_metadata: { role: 'PARTNER' } }
+    );
+    if (promoteErr) {
+      await writeAuditLog({
+        actor: admin.email || admin.id,
+        role: 'SUPER_ADMIN',
+        action: 'LINK_LEGACY_COMPANION_UUID_ROLE_PROMOTION_FAILED',
+        entity: `${body.recordId} -> ${body.authUserId}`,
+      });
+      res.status(500).json({
+        code: 'ROLE_PROMOTION_FAILED',
+        error: 'Companion linked but Auth role promotion to PARTNER failed.',
+      });
+      return;
+    }
   }
 
   await writeAuditLog({
